@@ -170,7 +170,7 @@ void main() {
       MainApp(service: FakeSession(), repositoryBuilder: (_, _) => repo),
     );
     await tester.pumpAndSettle();
-    final context = tester.element(find.text('Welcome, Dummy Seeker'));
+    final context = tester.element(find.text('Hello, Dummy!'));
     expect(MediaQuery.textScalerOf(context).scale(16), 24);
     expect(MediaQuery.disableAnimationsOf(context), true);
     final expected = ColorScheme.fromSeed(

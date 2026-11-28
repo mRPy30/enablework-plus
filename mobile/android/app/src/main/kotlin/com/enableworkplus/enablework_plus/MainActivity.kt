@@ -87,7 +87,7 @@ class MainActivity : FlutterActivity() {
                     voiceResult = result
                     voicePrompt = call.argument<String>("prompt") ?: "Say a job title, company or city"
                     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        beginListening()
+                        offerListening()
                     } else {
                         AlertDialog.Builder(this)
                             .setTitle("Use voice input?")
@@ -140,8 +140,31 @@ class MainActivity : FlutterActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != voiceRequest || voiceResult == null) return
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) beginListening()
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) offerListening()
         else finishListening(error = "Microphone permission is required for voice input")
+    }
+
+    private fun offerListening(retry: Boolean = false) {
+        listeningDialog?.dismiss()
+        val message = if (retry) "No words recognized. Tap Try again when ready." else "Tap Start speaking when ready, then say your words when the microphone is listening."
+        textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "voice-ready")
+        listeningDialog = AlertDialog.Builder(this)
+            .setTitle(if (retry) "Try voice input again" else "Ready for voice input")
+            .setMessage(message)
+            .setPositiveButton(if (retry) "Try again" else "Start speaking") { _, _ ->
+                textToSpeech?.stop()
+                beginListening()
+            }
+            .setNegativeButton("Cancel") { _, _ -> finishListening() }
+            .setOnCancelListener { finishListening() }.show()
+    }
+
+    private fun completeRecognition(words: String) {
+        if (words.isNotBlank()) { finishListening(words); return }
+        val previous = recognizer
+        recognizer = null
+        previous?.destroy()
+        offerListening(retry = true)
     }
 
     private fun beginListening() {
@@ -152,8 +175,13 @@ class MainActivity : FlutterActivity() {
         try {
             val engine = SpeechRecognizer.createSpeechRecognizer(this)
             recognizer = engine
+            var partial = ""
+            fun transcript(bundle: Bundle?) = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
             engine.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (recognizer === engine) listeningDialog?.setTitle("Listening")
+                }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
@@ -164,19 +192,30 @@ class MainActivity : FlutterActivity() {
                         listeningDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
                     }
                 }
-                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onPartialResults(partialResults: Bundle?) {
+                    if (recognizer !== engine) return
+                    val words = transcript(partialResults)
+                    if (words.isNotEmpty()) {
+                        partial = words
+                        listeningDialog?.setMessage(words)
+                    }
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
                 override fun onError(error: Int) {
                     if (recognizer !== engine) return
-                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) finishListening("")
-                    else finishListening(error = "Speech recognition unavailable")
+                    android.util.Log.i("EnableWorkVoice", "Recognition error $error")
+                    when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> completeRecognition(partial)
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> finishListening(error = "Voice search could not connect. Check your internet and try again.")
+                        else -> finishListening(error = "Voice recognition unavailable. Tap the microphone to retry.")
+                    }
                 }
                 override fun onResults(results: Bundle?) {
-                    if (recognizer === engine) finishListening(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())
+                    if (recognizer === engine) completeRecognition(transcript(results).ifEmpty { partial })
                 }
             })
             listeningDialog = AlertDialog.Builder(this)
-                .setTitle("Listening").setMessage(voicePrompt)
+                .setTitle("Starting microphone").setMessage(voicePrompt)
                 .setPositiveButton("Finish speaking", null)
                 .setNegativeButton("Cancel") { _, _ -> finishListening() }
                 .setOnCancelListener { finishListening() }.show()
@@ -186,6 +225,7 @@ class MainActivity : FlutterActivity() {
                 it.isEnabled = false
             }
             engine.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
         } catch (e: RuntimeException) {
             finishListening(error = "Voice input unavailable")

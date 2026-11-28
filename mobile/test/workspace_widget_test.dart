@@ -124,7 +124,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(NavigationDestination).at(4));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('High contrast'));
+    final contrast = find.widgetWithText(SwitchListTile, 'High contrast');
+    await tester.ensureVisible(contrast);
+    await tester.pumpAndSettle();
+    await tester.tap(contrast.hitTestable());
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(contrast).value, isTrue);
+    expect(repo.value.preferences.highContrast, isFalse);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Review changes'));
     await tester.pumpAndSettle();

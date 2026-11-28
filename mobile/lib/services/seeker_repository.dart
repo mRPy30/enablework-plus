@@ -8,6 +8,7 @@ import '../screens/candidate_support_screen.dart';
 import 'auth_service.dart';
 import 'resume_scan_repository.dart';
 import 'job_match_repository.dart';
+import 'notification_repository.dart';
 
 abstract interface class PdfPicker {
   Future<PickedPdf?> pick();
@@ -84,13 +85,25 @@ class SupabaseSeekerRepository
         CareerRepository,
         CandidateSupportRepository,
         ResumeScanRepository,
-        JobMatchRepository {
+        JobMatchRepository,
+        NotificationRepository {
   SupabaseSeekerRepository(this.auth, this.userId);
   final AuthService auth;
   SupabaseClient get _client => auth.client;
   @override
   final String userId;
   final Map<String, String> _uploadPaths = {};
+
+  late final SupabaseNotificationRepository _notifications =
+      SupabaseNotificationRepository(_client, userId);
+
+  @override
+  Stream<List<SeekerNotification>> watchNotifications() =>
+      _notifications.watchNotifications();
+
+  @override
+  Future<void> markNotificationRead(String notificationId) =>
+      _notifications.markNotificationRead(notificationId);
 
   static const _jobFields =
       'id,title,description,qualifications,required_skills,'
@@ -415,7 +428,11 @@ class SupabaseSeekerRepository
           .single(),
       _listResumes(),
       _client.rpc('my_application_counts'),
-      _client.from('profile_photos').select('storage_path,size_bytes').eq('user_id', userId).maybeSingle(),
+      _client
+          .from('profile_photos')
+          .select('storage_path,size_bytes')
+          .eq('user_id', userId)
+          .maybeSingle(),
     ]);
     final profile = SeekerProfile.fromJson(
       Map<String, dynamic>.from(values[0] as Map),
@@ -435,10 +452,13 @@ class SupabaseSeekerRepository
     ProfilePhoto? photo;
     final photoRow = values[4] as Map<String, dynamic>?;
     if (photoRow != null) {
-      final url = await _client.storage.from('profile-photos').createSignedUrl(
-        photoRow['storage_path'] as String, 3600,
+      final url = await _client.storage
+          .from('profile-photos')
+          .createSignedUrl(photoRow['storage_path'] as String, 3600);
+      photo = ProfilePhoto(
+        url: url,
+        sizeBytes: (photoRow['size_bytes'] as num).toInt(),
       );
-      photo = ProfilePhoto(url: url, sizeBytes: (photoRow['size_bytes'] as num).toInt());
     }
     return SeekerWorkspace(
       profile: profile,
@@ -455,19 +475,29 @@ class SupabaseSeekerRepository
   Future<void> uploadProfilePhoto(PickedImage image) => _run(() async {
     image.validate();
     final path = '$userId/avatar';
-    await _client.storage.from('profile-photos').uploadBinary(
-      path,
-      image.bytes,
-      fileOptions: FileOptions(contentType: image.contentType, upsert: true),
-    );
+    await _client.storage
+        .from('profile-photos')
+        .uploadBinary(
+          path,
+          image.bytes,
+          fileOptions: FileOptions(
+            contentType: image.contentType,
+            upsert: true,
+          ),
+        );
     try {
-      await _client.rpc('set_my_profile_photo', params: {
-        'p_storage_path': path,
-        'p_content_type': image.contentType,
-        'p_size_bytes': image.bytes.length,
-      });
+      await _client.rpc(
+        'set_my_profile_photo',
+        params: {
+          'p_storage_path': path,
+          'p_content_type': image.contentType,
+          'p_size_bytes': image.bytes.length,
+        },
+      );
     } catch (_) {
-      try { await _client.storage.from('profile-photos').remove([path]); } catch (_) {}
+      try {
+        await _client.storage.from('profile-photos').remove([path]);
+      } catch (_) {}
       rethrow;
     }
   });
@@ -592,43 +622,71 @@ class SupabaseSeekerRepository
 
   @override
   Future<ResumeScanResult> scanResume(String resumeId) => _run(() async {
-    final response = await _client.functions.invoke(
-      'resume-scan',
-      body: {'resume_id': resumeId},
-    );
-    if (response.status != 200 || response.data is! Map) {
-      throw const WorkspaceFailure(
-        'Resume scanning is unavailable right now. Please try again later.',
+    try {
+      final response = await _client.functions.invoke(
+        'resume-scan',
+        body: {'resume_id': resumeId},
       );
+      final body = response.data;
+      if (response.status != 200)
+        throw scanRequestFailure(response.status, body);
+      if (body is! Map ||
+          body['status'] != 'completed' ||
+          body['result'] is! Map) {
+        throw const WorkspaceFailure(
+          'The scanner returned an incomplete review. Please try again.',
+        );
+      }
+      return ResumeScanResult.fromJson(
+        Map<String, dynamic>.from(body['result'] as Map),
+      );
+    } on FunctionException catch (e) {
+      throw scanRequestFailure(e.status, e.details);
     }
-    final body = Map<String, dynamic>.from(response.data as Map);
-    return ResumeScanResult.fromJson(
-      Map<String, dynamic>.from(body['result'] as Map? ?? const {}),
-    );
   });
 
   @override
   Future<JobMatchResult> matchJob(String jobId) => _run(() async {
     try {
-      final response = await _client.functions.invoke('job-match', body: {'job_id': jobId});
+      final response = await _client.functions.invoke(
+        'job-match',
+        body: {'job_id': jobId},
+      );
       final body = response.data;
       if (body is Map && body['result'] is Map && response.status == 200) {
-        return JobMatchResult.fromJson(Map<String, dynamic>.from(body['result'] as Map));
+        return JobMatchResult.fromJson(
+          Map<String, dynamic>.from(body['result'] as Map),
+        );
       }
     } on FunctionException catch (error) {
       if (error.status == 401 || error.status == 403) {
-        throw const WorkspaceFailure('Access to this review could not be verified. Sign in again and reopen the job.');
+        throw const WorkspaceFailure(
+          'Access to this review could not be verified. Sign in again and reopen the job.',
+        );
       }
-      if (error.status == 404 && error.details is Map && error.details['error'] == 'Published job unavailable') {
-        throw const WorkspaceFailure('The job or your seeker profile is unavailable. Refresh Jobs and check your profile.');
+      if (error.status == 404 &&
+          error.details is Map &&
+          error.details['error'] == 'Published job unavailable') {
+        throw const WorkspaceFailure(
+          'The job or your seeker profile is unavailable. Refresh Jobs and check your profile.',
+        );
       }
     }
     final job = await loadJob(jobId);
     if (!job.acceptingApplications) {
-      throw const WorkspaceFailure('This job is no longer open. Refresh the job list.');
+      throw const WorkspaceFailure(
+        'This job is no longer open. Refresh the job list.',
+      );
     }
-    final details = await _client.from('job_seeker_profiles').select('skills').eq('user_id', userId).single();
-    return JobMatchResult.compareSkills(job, List<String>.from(details['skills'] as List));
+    final details = await _client
+        .from('job_seeker_profiles')
+        .select('skills')
+        .eq('user_id', userId)
+        .single();
+    return JobMatchResult.compareSkills(
+      job,
+      List<String>.from(details['skills'] as List),
+    );
   });
   @override
   Future<void> retryValidation(String id) => finalize(id);

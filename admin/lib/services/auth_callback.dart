@@ -38,7 +38,7 @@ String authFailureMessage(Object error) {
       return 'Use a password with at least 12 characters that meets the account password policy.';
     }
     if (error.code == 'otp_expired' || error.code == 'access_denied') {
-      return 'This email link has expired or has already been used. Enter your administrator email and choose Forgot password to request a fresh link.';
+      return 'This email link has expired or has already been used. Enter your account email and choose Forgot password to request a fresh link.';
     }
     if (error.code == 'invalid_credentials') {
       return 'The email or password is incorrect. If you have not set a password yet, choose Forgot password.';

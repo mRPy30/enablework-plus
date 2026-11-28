@@ -4,6 +4,7 @@ import '../theme/admin_theme.dart';
 import '../widgets/admin_widgets.dart';
 import '../services/admin_repository.dart';
 import 'admin_live_panel.dart';
+import 'recruitment_workspace.dart';
 
 enum AdminSection { overview, seekers, companies, jobs, applications, activity }
 
@@ -108,6 +109,33 @@ class _AdminShellState extends State<AdminShell> {
                   'Companies',
                 ),
                 _navItem(AdminSection.jobs, Icons.work_outline, 'Job Postings'),
+                if (widget.repository != null)
+                  ListTile(
+                    leading: const Icon(Icons.group_add_outlined),
+                    title: const Text('Recruitment and accounts'),
+                    onTap: () {
+                      if (compact) Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (ctx) => Scaffold(
+                            appBar: AppBar(
+                              title: const Text('Recruitment and accounts'),
+                            ),
+                            body: ListView(
+                              padding: const EdgeInsets.all(20),
+                              children: [
+                                RecruitmentWorkspace(
+                                  widget.repository!.auth.client,
+                                  administrator: true,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 _navItem(
                   AdminSection.applications,
                   Icons.assignment_outlined,

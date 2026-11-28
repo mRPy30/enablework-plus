@@ -27,6 +27,8 @@ Deno.serve(async (request: Request) => {
     "Content-Type": "application/json",
   };
 
+  let responseStatus = 422;
+  let responseCode = "scan_failed";
   let scanId: string | undefined;
   let failure = "Unable to prepare review";
   try {
@@ -92,7 +94,15 @@ Deno.serve(async (request: Request) => {
       }),
     });
     if (!openAi.ok) {
-      failure = "AI provider: " + await providerFailure(openAi);
+      const reason = await providerFailure(openAi);
+      failure = "AI provider: " + reason;
+      if (reason === "insufficient_quota") {
+        responseStatus = 503;
+        responseCode = "scanner_quota_exhausted";
+      } else if (openAi.status === 429) {
+        responseStatus = 429;
+        responseCode = "scanner_limited";
+      }
       throw new Error(failure);
     }
     failure = "AI response could not be read";
@@ -114,6 +124,6 @@ Deno.serve(async (request: Request) => {
         body: JSON.stringify({ status: "failed", error_message: failure }),
       }).catch(() => undefined);
     }
-    return json(422, { error: "Resume scan could not be completed" });
+    return json(responseStatus, { code: responseCode, error: "Resume scan could not be completed" });
   }
 });

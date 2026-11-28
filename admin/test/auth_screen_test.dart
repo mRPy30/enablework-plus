@@ -40,7 +40,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sign in'), findsOneWidget);
     expect(find.text('Register as a job seeker'), findsNothing);
-    expect(find.text('System Administrator'), findsOneWidget);
+    expect(find.text('Administrator or employer'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

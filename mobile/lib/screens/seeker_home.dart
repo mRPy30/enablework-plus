@@ -1,4 +1,5 @@
 import '../widgets/voice_guidance.dart';
+import '../widgets/account_gesture_guide.dart';
 import 'fsl_section_guide.dart';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../models/seeker_workspace.dart';
 import '../models/career_preview.dart';
 import 'jobs_screen.dart';
+import 'job_invitations.dart';
 import 'applications_screen.dart';
 import '../services/seeker_repository.dart';
 import '../services/career_repository.dart';
@@ -19,6 +21,7 @@ import 'accessibility_screen.dart';
 import 'candidate_support_screen.dart';
 import '../services/resume_scan_repository.dart';
 import '../services/job_match_repository.dart';
+import '../services/notification_repository.dart';
 import '../widgets/ai_assistant_sheet.dart';
 
 class SeekerHome extends StatefulWidget {
@@ -61,6 +64,11 @@ class _SeekerHomeState extends State<SeekerHome> with WidgetsBindingObserver {
       ? widget.repository as CandidateSupportRepository
       : null;
   final _pages = <Widget Function()>[];
+  Stream<List<SeekerNotification>>? _notificationUpdates;
+  NotificationRepository? get _notificationRepository =>
+      widget.repository is NotificationRepository
+      ? widget.repository as NotificationRepository
+      : null;
   void _open(Widget Function() page) {
     stopVoice();
     FocusManager.instance.primaryFocus?.unfocus();
@@ -168,6 +176,7 @@ class _SeekerHomeState extends State<SeekerHome> with WidgetsBindingObserver {
       onPreferences: widget.onPreferences,
       onAccessLost: widget.onAccessLost,
     )..load();
+    _notificationUpdates = _notificationRepository?.watchNotifications();
   }
 
   @override
@@ -228,11 +237,92 @@ class _SeekerHomeState extends State<SeekerHome> with WidgetsBindingObserver {
   void _notifications() {
     _open(
       () => _Notifications(
+        invitations: widget.repository is SupabaseSeekerRepository
+            ? JobInvitations(
+                repository: widget.repository as SupabaseSeekerRepository,
+                onOpen: _openLiveJob,
+              )
+            : null,
         load: _career?.loadApplications ?? widget.preview?.applications,
         onAccessLost: widget.onAccessLost,
         onOpen: (application) =>
             _open(() => ApplicationDetails(application, support: _support)),
+        notifications: _notificationRepository,
+        onOpenJob: (jobId) async {
+          final career = _career;
+          if (career == null) return;
+          try {
+            final job = await career.loadJob(jobId);
+            if (mounted) _openLiveJob(job);
+          } on WorkspaceFailure catch (e) {
+            if (!mounted) return;
+            if (e.accessLost) widget.onAccessLost();
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(e.message)));
+          }
+        },
+        onOpenApplications: () => _tabTo(2),
       ),
+    );
+  }
+
+  Widget _notificationButton(bool active) {
+    final updates = _notificationUpdates;
+    if (updates == null) {
+      return IconButton(
+        tooltip: 'Notifications',
+        onPressed: active ? _notifications : null,
+        icon: const Icon(Icons.notifications_outlined),
+      );
+    }
+    return StreamBuilder<List<SeekerNotification>>(
+      stream: updates,
+      builder: (context, snapshot) {
+        final unread = snapshot.data?.where((item) => item.unread).length ?? 0;
+        final label = unread == 0
+            ? 'Notifications. No unread notifications.'
+            : 'Notifications. $unread unread ${unread == 1 ? 'notification' : 'notifications'}.';
+        return Semantics(
+          label: label,
+          child: IconButton(
+            tooltip: 'Notifications',
+            onPressed: active ? _notifications : null,
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.notifications_outlined),
+                if (unread > 0)
+                  Positioned(
+                    right: -8,
+                    top: -8,
+                    child: ExcludeSemantics(
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minWidth: 17,
+                          minHeight: 17,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(
+                          color: Color(0xffce1126),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          unread > 9 ? '9+' : '$unread',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -258,11 +348,7 @@ class _SeekerHomeState extends State<SeekerHome> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Notifications',
-              onPressed: active ? _notifications : null,
-              icon: const Icon(Icons.notifications_outlined),
-            ),
+            _notificationButton(active),
             IconButton(
               tooltip: 'Open profile',
               onPressed: active ? () => _tabTo(3) : null,
@@ -480,52 +566,61 @@ class _SeekerHomeState extends State<SeekerHome> with WidgetsBindingObserver {
                       ),
               ),
               if (_controller.data?.preferences.preferencesReviewed ?? false)
-                NavigationBar(
-                  height:
-                      80 +
-                      (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(
-                            0,
-                            60,
-                          ) *
-                          2,
-                  selectedIndex: _tab,
-                  animationDuration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 200),
-                  labelBehavior: MediaQuery.textScalerOf(context).scale(12) > 16
-                      ? NavigationDestinationLabelBehavior.onlyShowSelected
-                      : NavigationDestinationLabelBehavior.alwaysShow,
-                  onDestinationSelected:
-                      _controller.data == null || _controller.busy
-                      ? null
-                      : _tabTo,
-                  destinations: const [
-                    NavigationDestination(
-                      icon: Icon(Icons.home_outlined),
-                      selectedIcon: Icon(Icons.home),
-                      label: 'Home',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.work_outline),
-                      selectedIcon: Icon(Icons.work),
-                      label: 'Jobs',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.assignment_outlined),
-                      selectedIcon: Icon(Icons.assignment),
-                      label: 'Applications',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.person_outline),
-                      selectedIcon: Icon(Icons.person),
-                      label: 'Profile',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.accessibility_new),
-                      label: 'Settings',
-                      tooltip: 'Accessibility preferences',
-                    ),
-                  ],
+                AccountGestureGuide(
+                  enabled:
+                      androidVoice &&
+                      _controller.data!.preferences.enabledFeatures.contains(
+                        'voice_guidance',
+                      ),
+                  page: 'Navigation $_tab',
+                  child: NavigationBar(
+                    height:
+                        80 +
+                        (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(
+                              0,
+                              60,
+                            ) *
+                            2,
+                    selectedIndex: _tab,
+                    animationDuration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                    labelBehavior:
+                        MediaQuery.textScalerOf(context).scale(12) > 16
+                        ? NavigationDestinationLabelBehavior.onlyShowSelected
+                        : NavigationDestinationLabelBehavior.alwaysShow,
+                    onDestinationSelected:
+                        _controller.data == null || _controller.busy
+                        ? null
+                        : _tabTo,
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.home_outlined),
+                        selectedIcon: Icon(Icons.home),
+                        label: 'Home',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.work_outline),
+                        selectedIcon: Icon(Icons.work),
+                        label: 'Jobs',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.assignment_outlined),
+                        selectedIcon: Icon(Icons.assignment),
+                        label: 'Applications',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.person_outline),
+                        selectedIcon: Icon(Icons.person),
+                        label: 'Profile',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.accessibility_new),
+                        label: 'Settings',
+                        tooltip: 'Accessibility preferences',
+                      ),
+                    ],
+                  ),
                 ),
             ],
           ),
@@ -571,13 +666,21 @@ class _UnavailableCareerTab extends StatelessWidget {
 }
 
 class _Notifications extends StatefulWidget {
+  final Widget? invitations;
   const _Notifications({
+    this.invitations,
+    this.notifications,
+    this.onOpenJob,
     required this.load,
     required this.onOpen,
+    required this.onOpenApplications,
     required this.onAccessLost,
   });
   final Future<List<SeekerApplication>> Function()? load;
   final ValueChanged<SeekerApplication> onOpen;
+  final NotificationRepository? notifications;
+  final Future<void> Function(String jobId)? onOpenJob;
+  final VoidCallback onOpenApplications;
   final VoidCallback onAccessLost;
   @override
   State<_Notifications> createState() => _NotificationsState();
@@ -585,6 +688,9 @@ class _Notifications extends StatefulWidget {
 
 class _NotificationsState extends State<_Notifications> {
   late Future<List<SeekerApplication>> request = _load();
+  late final Stream<List<SeekerNotification>>? _notificationUpdates = widget
+      .notifications
+      ?.watchNotifications();
   Future<List<SeekerApplication>> _load() async {
     try {
       return await widget.load!();
@@ -594,12 +700,106 @@ class _NotificationsState extends State<_Notifications> {
     }
   }
 
+  Future<void> _openNotification(SeekerNotification notification) async {
+    try {
+      if (notification.unread) {
+        await widget.notifications?.markNotificationRead(notification.id);
+      }
+      if (!mounted) return;
+      if (notification.kind == 'job_invitation' &&
+          notification.jobId != null &&
+          widget.onOpenJob != null) {
+        await widget.onOpenJob!(notification.jobId!);
+        return;
+      }
+      Navigator.of(context).pop();
+      widget.onOpenApplications();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open this notification. Try again.'),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _notificationInbox() {
+    final repository = widget.notifications;
+    if (repository == null) return const SizedBox.shrink();
+    return StreamBuilder<List<SeekerNotification>>(
+      stream: _notificationUpdates,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const BusyIndicator(label: 'Loading notifications');
+        }
+        if (snapshot.hasError) {
+          return const SectionCard(
+            title: 'Updates',
+            children: [
+              Text(
+                'Could not load notifications. Pull down or reopen this screen to try again.',
+              ),
+            ],
+          );
+        }
+        final items = snapshot.requireData;
+        if (items.isEmpty) {
+          return const SectionCard(
+            title: 'Updates',
+            children: [Text('No new notifications yet.')],
+          );
+        }
+        return SectionCard(
+          title: 'Updates',
+          children: [
+            for (final item in items)
+              Semantics(
+                label:
+                    '${item.unread ? 'New. ' : ''}${item.title}. ${item.message}',
+                button: true,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    item.kind == 'job_invitation'
+                        ? Icons.work_outline
+                        : Icons.assignment_turned_in_outlined,
+                    color: item.unread
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  title: Text(
+                    item.title,
+                    style: item.unread
+                        ? const TextStyle(fontWeight: FontWeight.w800)
+                        : null,
+                  ),
+                  subtitle: Text(item.message),
+                  trailing: item.unread
+                      ? const Icon(
+                          Icons.circle,
+                          size: 11,
+                          color: Color(0xffce1126),
+                        )
+                      : const Icon(Icons.chevron_right),
+                  onTap: () => _openNotification(item),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
       const CareerHeading('Notifications'),
       const FslSectionGuide(GuideSection.notifications),
+      _notificationInbox(),
+      if (widget.invitations != null) widget.invitations!,
       if (widget.load == null)
         const Text('Application updates are unavailable.')
       else

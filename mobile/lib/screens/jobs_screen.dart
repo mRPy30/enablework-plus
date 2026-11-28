@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../widgets/voice_guidance.dart';
+import '../widgets/account_gesture_guide.dart';
 import 'fsl_section_guide.dart';
 
 import 'package:flutter/foundation.dart';
@@ -35,6 +36,7 @@ class JobsScreen extends StatefulWidget {
 }
 
 class _JobsScreenState extends State<JobsScreen> {
+  final _searchFocus = FocusNode();
   final _search = TextEditingController();
   static const _voice = MethodChannel('enablework_plus/voice_search');
   bool _listening = false;
@@ -63,16 +65,19 @@ class _JobsScreenState extends State<JobsScreen> {
           text: words,
           selection: TextSelection.collapsed(offset: words.length),
         );
-        _announceResults();
+        _announceResults(fromMicrophone: true);
       }
-    } on PlatformException {
-      message = 'Voice input unavailable. You can type your search.';
+    } on PlatformException catch (error) {
+      message =
+          error.message ??
+          'Voice input unavailable. Tap the microphone to retry.';
     } on MissingPluginException {
       message = 'Voice input unavailable. You can type your search.';
     } finally {
       if (mounted) {
         setState(() => _listening = false);
         if (message != null) {
+          unawaited(speakVoice(context, message, automatic: true));
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text(message)));
         }
@@ -81,9 +86,9 @@ class _JobsScreenState extends State<JobsScreen> {
   }
 
   Timer? _feedback;
-  void _announceResults() {
+  void _announceResults({bool fromMicrophone = false}) {
     _feedback?.cancel();
-    if (!VoiceScope.of(context)) return;
+    if (!fromMicrophone && !VoiceScope.of(context)) return;
     _feedback = Timer(const Duration(milliseconds: 650), () async {
       List<JobListing> jobs;
       try {
@@ -92,22 +97,27 @@ class _JobsScreenState extends State<JobsScreen> {
         return; // The list already exposes its retry state.
       }
       if (!mounted ||
-          !VoiceScope.of(context) ||
+          (!fromMicrophone && !VoiceScope.of(context)) ||
           ModalRoute.of(context)?.isCurrent != true ||
           !TickerMode.valuesOf(context).enabled) {
         return;
       }
-      final count = jobs.where((j) => j.matches(_search.text, _work)).length;
-      final filter = workArrangementLabels[_work] ?? 'All work arrangements';
+      final count = _matching(jobs).length;
+      final filters = [
+        workArrangementLabels[_work],
+        if (_city != null) _city,
+      ].whereType<String>().join(', ');
+      final filter = filters.isEmpty ? 'All jobs' : filters;
       await speakVoice(
         context,
-        '$filter. $count matching openings.',
+        '${fromMicrophone ? _search.text : filter}. $count matching ${count == 1 ? 'opening' : 'openings'}.',
         automatic: true,
       );
     });
   }
 
   String? _work;
+  String? _city;
   bool _showFilters = false;
   late Future<List<JobListing>> _request = _load();
   Future<List<JobListing>> _load() async {
@@ -123,6 +133,7 @@ class _JobsScreenState extends State<JobsScreen> {
   @override
   void dispose() {
     _feedback?.cancel();
+    _searchFocus.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -135,7 +146,9 @@ class _JobsScreenState extends State<JobsScreen> {
         return const Center(child: BusyIndicator(label: 'Loading jobs'));
       }
       if (snapshot.hasError) {
-        return ListView(
+        return JobGuideList(
+          enabled: VoiceScope.of(context),
+          page: 'Jobs unavailable',
           padding: const EdgeInsets.all(16),
           children: [
             const CareerHeading('Find a job'),
@@ -158,8 +171,17 @@ class _JobsScreenState extends State<JobsScreen> {
   );
 
   Widget _content(BuildContext context, List<JobListing> jobs) {
-    final matches = jobs.where((j) => j.matches(_search.text, _work)).toList();
-    return ListView(
+    final matches = _matching(jobs);
+    final cities =
+        jobs
+            .map((job) => job.city.trim())
+            .where((city) => city.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
+    return JobGuideList(
+      enabled: VoiceScope.of(context),
+      page: 'Jobs',
       padding: const EdgeInsets.all(16),
       children: [
         const CareerHeading('Find a job'),
@@ -177,6 +199,7 @@ class _JobsScreenState extends State<JobsScreen> {
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: TextField(
+              focusNode: _searchFocus,
               autofocus: widget.focusSearch,
               controller: _search,
               textInputAction: TextInputAction.search,
@@ -200,36 +223,6 @@ class _JobsScreenState extends State<JobsScreen> {
             ),
           ),
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            icon: const Icon(Icons.tune),
-            label: Text(
-              _work == null
-                  ? 'Work arrangement'
-                  : 'Work arrangement: ${workArrangementLabels[_work]}',
-            ),
-            onPressed: () => setState(() => _showFilters = !_showFilters),
-          ),
-        ),
-        if (_showFilters)
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final option in [
-                const MapEntry<String?, String>(null, 'All'),
-                ...workArrangementLabels.entries,
-              ])
-                ChoiceChip(
-                  label: Text(option.value),
-                  selected: _work == option.key,
-                  onSelected: (_) {
-                    setState(() => _work = option.key);
-                    _announceResults();
-                  },
-                ),
-            ],
-          ),
         if (matches.isEmpty)
           Semantics(
             liveRegion: true,
@@ -239,19 +232,76 @@ class _JobsScreenState extends State<JobsScreen> {
                 Text(
                   jobs.isEmpty
                       ? 'Published opportunities will appear here when available.'
-                      : 'Try a different search or work arrangement.',
+                      : 'Try a different search, city, or work arrangement.',
                 ),
                 TextButton(
                   onPressed: () => setState(() {
                     _search.clear();
                     _work = null;
+                    _city = null;
                   }),
                   child: const Text('Clear search and filters'),
                 ),
               ],
             ),
-          )
-        else ...[
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.tune),
+            label: Text(
+              _work == null && _city == null
+                  ? 'Work arrangement'
+                  : 'Filters: ${_work == null ? _city : '${workArrangementLabels[_work]}${_city == null ? '' : ', $_city'}'}',
+            ),
+            onPressed: () => setState(() => _showFilters = !_showFilters),
+          ),
+        ),
+        if (_showFilters)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Work arrangement'),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final option in [
+                    const MapEntry<String?, String>(null, 'All'),
+                    ...workArrangementLabels.entries,
+                  ])
+                    ChoiceChip(
+                      label: Text(option.value),
+                      selected: _work == option.key,
+                      onSelected: (_) {
+                        setState(() => _work = option.key);
+                        _announceResults();
+                      },
+                    ),
+                ],
+              ),
+              if (cities.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Text('City'),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final city in [null, ...cities])
+                      ChoiceChip(
+                        label: Text(city ?? 'All cities'),
+                        selected: _city == city,
+                        onSelected: (_) {
+                          setState(() => _city = city);
+                          _announceResults();
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        if (matches.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Semantics(
@@ -300,6 +350,14 @@ class _JobsScreenState extends State<JobsScreen> {
       ],
     );
   }
+
+  List<JobListing> _matching(List<JobListing> jobs) => jobs
+      .where(
+        (job) =>
+            job.matches(_search.text, _work) &&
+            (_city == null || job.city.trim() == _city),
+      )
+      .toList(growable: false);
 }
 
 class JobDetails extends StatelessWidget {
@@ -315,8 +373,10 @@ class JobDetails extends StatelessWidget {
   final VoidCallback onReview;
   final VoidCallback? onMatch;
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(16),
+  Widget build(BuildContext context) => JobGuideList(
+    enabled: VoiceScope.of(context),
+    page: job.id,
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
     children: [
       CareerHeading(job.title),
       if (androidVoice)
@@ -433,6 +493,25 @@ class _ApplicationReviewState extends State<ApplicationReview> {
         .where((r) => r.isCurrent && r.canSelect)
         .firstOrNull
         ?.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !widget.authenticated ||
+          widget.uncertain ||
+          widget.busy ||
+          !VoiceScope.of(context) ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          !TickerMode.valuesOf(context).enabled) {
+        return;
+      }
+      final next = widget.resumes.any((r) => r.canSelect)
+          ? 'Review your resume before submitting.'
+          : 'Use Manage resumes to add your resume.';
+      speakVoice(
+        context,
+        'Review application. ${widget.job.title} at ${widget.job.company}. Nothing has been submitted. $next',
+        automatic: true,
+      );
+    });
   }
 
   @override
@@ -440,7 +519,7 @@ class _ApplicationReviewState extends State<ApplicationReview> {
     final ready = widget.resumes.where((r) => r.canSelect);
     final selected = ready.any((r) => r.id == _id) ? _id : null;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       children: [
         const CareerHeading('Review application'),
         const FslSectionGuide(GuideSection.review),

@@ -32,7 +32,8 @@ void main() {
           );
         }
         final target = matches.first;
-        await t.ensureVisible(target);
+        await Scrollable.ensureVisible(t.element(target), alignment: .35);
+        await t.pumpAndSettle();
         await t.tap(target);
         await t.pumpAndSettle();
       }
@@ -54,13 +55,18 @@ void main() {
       await tap('Applications');
       expect(find.text('No applications yet'), findsOneWidget);
       await tap('Browse jobs');
-      await t.enterText(find.byType(TextField), 'catalog');
+      await t.enterText(find.byType(TextField), 'customer support');
       await t.pumpAndSettle();
       await tap('Work arrangement');
       await tap('Remote');
       expect(find.text('No matching jobs'), findsOneWidget);
       await tap('Hybrid');
       await tap('View job');
+      await t.scrollUntilVisible(
+        find.text('Workplace accessibility'),
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Workplace accessibility'), findsOneWidget);
       await tap('Review application');
       await tap('Manage resumes');

@@ -1,3 +1,5 @@
+import '../widgets/voice_guidance.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/career_preview.dart';
@@ -119,6 +121,7 @@ class _AuthenticatedJobFlowState extends State<AuthenticatedJobFlow> {
             );
           }
           final data = snapshot.requireData;
+          final voiceGuide = VoiceScope.of(context);
           if (!_review) {
             return JobDetails(
               job: data.job,
@@ -130,6 +133,7 @@ class _AuthenticatedJobFlowState extends State<AuthenticatedJobFlow> {
                       MaterialPageRoute(
                         builder: (_) => JobMatchScreen(
                           jobId: data.job.id,
+                          voiceGuide: voiceGuide,
                           repository: widget.matcher!,
                         ),
                       ),

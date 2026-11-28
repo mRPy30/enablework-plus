@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:enablework_plus/screens/auth_screen.dart';
@@ -33,6 +34,63 @@ class SignedOutAuthService implements AuthService {
 }
 
 void main() {
+  testWidgets(
+    'account guide speaks registration steps and keeps credentials private',
+    (t) async {
+      const channel = MethodChannel('enablework_plus/tts');
+      final spoken = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'speak')
+          spoken.add(call.arguments['text'] as String);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      bool enabled = false;
+      final service = SignedOutAuthService();
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (_, update) => AuthScreen(
+                service: service,
+                accountVoice: enabled,
+                onAccountVoice: (value) => update(() => enabled = value),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(spoken, isEmpty);
+      await t.tap(find.text('Turn on voice guide'));
+      await t.pumpAndSettle();
+      expect(spoken.last, contains('Sign in'));
+      final register = find.text('Register as a job seeker');
+      await t.ensureVisible(register);
+      Future<void> activate(Finder control) async {
+        final point = t.getCenter(control);
+        await t.tapAt(point);
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tapAt(point);
+        await t.pump(const Duration(milliseconds: 70));
+        await t.tapAt(point);
+        await t.pumpAndSettle();
+      }
+
+      await activate(register);
+      await t.pumpAndSettle();
+      expect(spoken.last, contains('confirmation link'));
+      await t.enterText(find.byType(TextField).last, 'privateExamplePassword');
+      await t.pumpAndSettle();
+      expect(spoken.last, contains('twelve characters'));
+      expect(spoken.join(' '), isNot(contains('privateExamplePassword')));
+      await activate(find.text('Turn off voice guide'));
+      await t.pumpAndSettle();
+      expect(find.text('Turn on voice guide'), findsOneWidget);
+    },
+  );
   testWidgets('role-specific authentication actions match the approved role', (
     tester,
   ) async {

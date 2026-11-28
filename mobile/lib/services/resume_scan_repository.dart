@@ -15,11 +15,20 @@ class ResumeScanResult {
   final List<String> accessibilityNotes;
 
   factory ResumeScanResult.fromJson(Map<String, dynamic> json) {
-    List<String> values(String key) => (json[key] as List? ?? [])
-        .whereType<String>()
-        .map((value) => value.trim())
-        .where((value) => value.isNotEmpty)
-        .toList(growable: false);
+    List<String> values(String key) {
+      final list = json[key];
+      if (list is! List || list.any((value) => value is! String)) {
+        throw const WorkspaceFailure(
+          'The scanner returned an incomplete review. Please try again.',
+        );
+      }
+      return list
+          .cast<String>()
+          .map((v) => v.trim())
+          .where((v) => v.isNotEmpty)
+          .toList(growable: false);
+    }
+
     return ResumeScanResult(
       strengths: values('strengths'),
       missingSections: values('missing_sections'),
@@ -38,5 +47,30 @@ WorkspaceFailure resumeScanFailure(Object error) {
   if (error is WorkspaceFailure) return error;
   return const WorkspaceFailure(
     'Resume scanning is unavailable right now. Please try again later.',
+  );
+}
+
+WorkspaceFailure scanRequestFailure(int status, Object? body) {
+  final code = body is Map ? body['code'] : null;
+  if (code == 'scanner_quota_exhausted') {
+    return const WorkspaceFailure(
+      'The AI scanner has reached its usage quota. Your PDF is still saved. Contact the app administrator.',
+    );
+  }
+  if (status == 429) {
+    return const WorkspaceFailure(
+      'The AI scanner has reached a usage limit. Try again later using the same uploaded PDF.',
+    );
+  }
+  if (status == 401)
+    return const WorkspaceFailure(
+      'Your session could not be verified. Sign in again to scan your resume.',
+    );
+  if (status == 403)
+    return const WorkspaceFailure(
+      'Open your resume list and select an available PDF to scan.',
+    );
+  return const WorkspaceFailure(
+    'Resume scanning is unavailable right now. Your PDF is still saved. Please try again later.',
   );
 }

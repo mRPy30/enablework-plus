@@ -53,9 +53,9 @@ try {
   });
   await db.query('delete from auth.users where id=$1',[legacyPreferencesUser]);
 
-  await test('all seven application tables enable RLS', async () => {
+  await test('all application tables enable RLS', async () => {
     const row = await one("select count(*)::int n, bool_and(relrowsecurity) secure from pg_class where relnamespace='public'::regnamespace and relkind='r'");
-    assert.equal(row.n, 7); assert.equal(row.secure, true);
+    assert.equal(row.n, 15); assert.equal(row.secure, true);
   });
   await db.query('insert into auth.users(id,raw_user_meta_data) values ($1,$2),($3,$4),($5,$6)', [
     seeker, {full_name:'Dummy Seeker A', role:'system_administrator'},
@@ -175,6 +175,13 @@ try {
   await test('invalid application transition rejected', () => denied(admin,'select public.set_application_status($1,$2)',[application,'hired'],'23514'));
   await test('valid application transitions accepted', async () => {
     for (const status of ['under_review','shortlisted','hired']) await asUser(admin,()=>db.query('select public.set_application_status($1,$2)',[application,status]));
+  });
+  await test('application status updates create a private seeker notification', async () => {
+    const rows=await asUser(seeker,()=>db.query("select kind,title,message from public.seeker_notifications where application_id=$1 order by created_at",[application]));
+    assert.equal(rows.rows.length,3);
+    assert.deepEqual(rows.rows.map(row=>row.kind),['application_status','application_status','application_status']);
+    assert.match(rows.rows.at(-1).message,/hired/);
+    assert.equal((await asUser(other,()=>one('select count(*)::int n from public.seeker_notifications where application_id=$1',[application]))).n,0);
   });
   await test('terminal status cannot reopen', () => denied(admin,'select public.set_application_status($1,$2)',[application,'submitted'],'23514'));
   await asUser(admin,()=>db.query('select public.set_job_status($1,$2)',[job,'inactive']));
@@ -397,5 +404,35 @@ try {
     await asUser(admin,()=>db.query('select public.set_job_seeker_status($1,$2)',[other,'active']));
   });
 
+  await test('employer membership, vacancy ownership and invitation lifecycle',async()=>{
+    const employer='40000000-0000-4000-8000-000000000001';
+    const outsider='40000000-0000-4000-8000-000000000002';
+    const companyB=(await one("insert into public.employers(company_name,created_by,updated_by) values('Company B',$1,$1) returning id",[admin])).id;
+    await db.query('update public.employers set is_active=true where id=$1',[company]);
+    for(const [user,org] of [[employer,company],[outsider,companyB]]){
+      await db.query('insert into auth.users(id,raw_app_meta_data) values($1,$2)',[user,{enablework_role:'employer',company_id:org}]);
+      assert.equal((await one('select role from public.profiles where id=$1',[user])).role,'employer');
+      assert.equal((await one('select count(*)::int n from public.job_seeker_profiles where user_id=$1',[user])).n,0);
+    }
+    const vacancy=(await asUser(outsider,()=>one("insert into public.jobs(employer_id,title,description,qualifications,employment_type,work_arrangement) values($1,'Agent','Service','Communication','full_time','onsite') returning id",[companyB]))).id;
+    await denied(employer,"select public.set_job_status($1,'published')",[vacancy]);
+    await asUser(outsider,()=>db.query("select public.set_job_status($1,'published')",[vacancy]));
+    const applicants=(await one('select count(*)::int n from public.applications')).n;
+    await asUser(outsider,()=>db.query('select public.invite_to_job($1,$2)',[vacancy,other]));
+    const invitation=(await asUser(other,()=>one('select id from public.job_invitations'))).id;
+    await test('job invitation creates an unread private notification',async()=>{
+      const note=await asUser(other,()=>one('select kind,invitation_id,read_at from public.seeker_notifications where invitation_id=$1',[invitation]));
+      assert.equal(note.kind,'job_invitation');
+      assert.equal(note.invitation_id,invitation);
+      assert.equal(note.read_at,null);
+      assert.equal((await asUser(seeker,()=>one('select count(*)::int n from public.seeker_notifications where invitation_id=$1',[invitation]))).n,0);
+    });
+    assert.equal((await asUser(employer,()=>one('select count(*)::int n from public.job_invitations'))).n,0);
+    assert.equal((await asUser(seeker,()=>one('select count(*)::int n from public.job_invitations'))).n,0);
+    await denied(employer,"select public.close_job_invitation($1,'withdrawn')",[invitation],'P0001');
+    await asUser(other,()=>db.query("select public.close_job_invitation($1,'declined')",[invitation]));
+    assert.equal((await asUser(admin,()=>one('select status from public.job_invitations where id=$1',[invitation]))).status,'declined');
+    assert.equal((await one('select count(*)::int n from public.applications')).n,applicants);
+  });
   console.log(`RESULT: ${passed} database/security checks passed. Managed Auth/Storage are test doubles; no HTTP service or concurrency validation claimed.`);
 } finally { await db.close(); }

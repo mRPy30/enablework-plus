@@ -80,8 +80,13 @@ void main() {
   });
   test('unknown roles and suspended profiles fail closed', () {
     expect(
+      AccountProfile.fromJson({'role': 'employer', 'account_status': 'active'})
+          .role,
+      AppRole.employer,
+    );
+    expect(
       () => AccountProfile.fromJson({
-        'role': 'employer',
+        'role': 'unrecognized',
         'account_status': 'active',
       }),
       throwsStateError,

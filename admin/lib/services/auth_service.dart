@@ -21,7 +21,9 @@ class AuthService {
         .maybeSingle();
     if (row == null) throw StateError('Account unavailable');
     final profile = AccountProfile.fromJson(row);
-    if (profile.role != expectedRole) throw StateError('Account unavailable');
+    if (profile.role != expectedRole && profile.role != AppRole.employer) {
+      throw StateError('Account unavailable');
+    }
     return profile;
   }
 

@@ -1,4 +1,4 @@
-enum AppRole { jobSeeker, systemAdministrator }
+enum AppRole { jobSeeker, employer, systemAdministrator }
 
 class AccountProfile {
   const AccountProfile(this.role);
@@ -9,6 +9,7 @@ class AccountProfile {
       throw StateError('Account unavailable');
     }
     final role = switch (value['role']) {
+      'employer' => AppRole.employer,
       'job_seeker' => AppRole.jobSeeker,
       'system_administrator' => AppRole.systemAdministrator,
       _ => throw StateError('Account unavailable'),

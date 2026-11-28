@@ -1,4 +1,7 @@
+import '../widgets/account_gesture_guide.dart';
+import '../widgets/voice_guidance.dart';
 import 'fsl_section_guide.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 
@@ -124,7 +127,9 @@ class DashboardScreen extends StatelessWidget {
           ],
         ),
     ];
-    return ListView(
+    return JobGuideList(
+      enabled: VoiceScope.of(context),
+      page: 'Home',
       key: const PageStorageKey('seeker-dashboard'),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [

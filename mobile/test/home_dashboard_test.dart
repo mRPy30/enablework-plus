@@ -78,7 +78,8 @@ void main() {
       await reveal(t, details);
       await t.tap(details.first);
       await t.pumpAndSettle();
-      expect(find.text('Catalog assistant'), findsOneWidget);
+      expect(find.text(DemoWorkspace().jobs.first.title), findsOneWidget);
+      await reveal(t, find.text('Workplace accessibility'));
       expect(find.text('Workplace accessibility'), findsOneWidget);
       await t.tap(find.byType(BackButton));
       await t.pumpAndSettle();
@@ -153,10 +154,7 @@ void main() {
     '360-wide Home reflows at double text size with accessible actions',
     (t) async {
       await enterDemo(t, width: 360, scale: 2);
-      expect(
-        find.textContaining(RegExp(r'Good (morning|afternoon|evening), Alex')),
-        findsOneWidget,
-      );
+      expect(find.text('Hello, Alex!'), findsOneWidget);
       for (final label in [
         'Profile readiness',
         'Quick actions',
@@ -213,13 +211,17 @@ void main() {
 
     await capture('home');
     await reveal(t, find.text('Job opportunities'));
-    expect(find.text('Catalog assistant'), findsOneWidget);
-    expect(find.text('Paper Lantern Studio · Quezon City'), findsOneWidget);
-    expect(find.text('Part-time · Hybrid'), findsOneWidget);
+    final featuredJob = DemoWorkspace().jobs.first;
+    expect(find.text(featuredJob.title), findsOneWidget);
+    expect(
+      find.text('${featuredJob.company} · ${featuredJob.city}'),
+      findsOneWidget,
+    );
+    expect(find.text('Full-time · Hybrid'), findsOneWidget);
     expect(find.text('Sample listing'), findsWidgets);
     await capture('opportunities');
     await reveal(t, find.text('See all applications'));
-    expect(find.text('Records assistant'), findsNothing);
+    expect(find.text(DemoWorkspace().jobs[2].title), findsNothing);
     expect(find.text('0 total applications'), findsOneWidget);
     await capture('applications');
   });

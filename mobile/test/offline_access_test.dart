@@ -6,23 +6,22 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets(
-    'offline library works before sign in and survives reconnection',
+    'offline state replaces the app with an accessible retry screen',
     (tester) async {
       final network = StreamController<bool>();
       addTearDown(network.close);
       await tester.pumpWidget(MainApp(connectivity: network.stream));
       network.add(false);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Offline FSL'));
-      await tester.pumpAndSettle();
-      expect(find.text('FSL dictionary'), findsOneWidget);
+      expect(find.text('No Internet Connection'), findsOneWidget);
+      expect(
+        find.text('Please check your internet\nconnection and try again.'),
+        findsOneWidget,
+      );
+      expect(find.text('Try again'), findsOneWidget);
       network.add(true);
       await tester.pumpAndSettle();
-      expect(find.text('Offline FSL'), findsNothing);
-      expect(find.text('FSL dictionary'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('FSL dictionary'), findsNothing);
+      expect(find.text('No Internet Connection'), findsNothing);
     },
   );
 }

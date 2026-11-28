@@ -1,4 +1,5 @@
 import 'fsl_section_guide.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,8 @@ import '../services/auth_service.dart';
 import '../models/account_profile.dart';
 import '../widgets/workspace_widgets.dart';
 import '../widgets/brand_identity.dart';
+import '../widgets/voice_guidance.dart';
+import '../widgets/account_gesture_guide.dart';
 
 /// Auth gate for the protected job-seeker workspace.
 class AuthScreen extends StatefulWidget {
@@ -15,8 +18,12 @@ class AuthScreen extends StatefulWidget {
     required this.service,
     this.authenticatedBuilder,
     this.onDisplay,
+    this.accountVoice = false,
+    this.onAccountVoice,
     super.key,
   });
+  final bool accountVoice;
+  final ValueChanged<bool>? onAccountVoice;
   final AuthService service;
   final VoidCallback? onDisplay;
   final Widget Function(BuildContext, VoidCallback)? authenticatedBuilder;
@@ -25,6 +32,7 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
+  final _formScroll = ScrollController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _name = TextEditingController();
@@ -35,6 +43,27 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _recovering = false;
   bool _registering = false;
   bool _showPassword = false;
+
+  final _emailFocus = FocusNode();
+  final _nameFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+
+  void _guideField() {
+    if (!mounted || !widget.accountVoice) return;
+    final String hint;
+    if (_emailFocus.hasFocus) {
+      hint = 'Email. Enter your email address.';
+    } else if (_nameFocus.hasFocus) {
+      hint = 'Full name. Enter the name for your account.';
+    } else if (_passwordFocus.hasFocus) {
+      hint = _registering || _recovering
+          ? 'Password. Enter at least twelve characters.'
+          : 'Password. Enter your account password.';
+    } else {
+      return;
+    }
+    speakVoice(context, hint, automatic: true);
+  }
 
   String _authMessage(Object error) {
     if (error is AuthException) {
@@ -67,6 +96,15 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void initState() {
     super.initState();
+    _emailFocus.addListener(() {
+      if (_emailFocus.hasFocus) _guideField();
+    });
+    _nameFocus.addListener(() {
+      if (_nameFocus.hasFocus) _guideField();
+    });
+    _passwordFocus.addListener(() {
+      if (_passwordFocus.hasFocus) _guideField();
+    });
     _access = _checkAccess();
     _subscription = widget.service.authChanges.listen(
       (event) {
@@ -150,8 +188,12 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void dispose() {
     _subscription?.cancel();
+    _formScroll.dispose();
+    _emailFocus.dispose();
     _email.dispose();
+    _passwordFocus.dispose();
     _password.dispose();
+    _nameFocus.dispose();
     _name.dispose();
     super.dispose();
   }
@@ -178,16 +220,17 @@ class _AuthScreenState extends State<AuthScreen> {
           }
         });
       }
-      return Center(
+      final form = Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: SingleChildScrollView(
+            controller: _formScroll,
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const BrandIdentity(),
-        const FslSectionGuide(GuideSection.account),
+                const FslSectionGuide(GuideSection.account),
                 const SizedBox(height: 12),
                 Text(
                   _recovering
@@ -253,6 +296,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           if (!_recovering)
                             TextField(
                               controller: _email,
+                              focusNode: _emailFocus,
                               keyboardType: TextInputType.emailAddress,
                               autocorrect: false,
                               decoration: const InputDecoration(
@@ -264,6 +308,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           if (_registering)
                             TextField(
                               controller: _name,
+                              focusNode: _nameFocus,
                               decoration: const InputDecoration(
                                 labelText: 'Full name',
                                 prefixIcon: Icon(Icons.person_outline),
@@ -273,6 +318,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           if (!_recovering) const SizedBox(height: 4),
                           TextField(
                             controller: _password,
+                            focusNode: _passwordFocus,
                             obscureText: !_showPassword,
                             enableSuggestions: false,
                             autocorrect: false,
@@ -437,6 +483,116 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
         ),
       );
+      if (!androidVoice ||
+          widget.onAccountVoice == null ||
+          (authenticated && !_recovering)) {
+        return form;
+      }
+      final instructions = _recovering
+          ? 'Reset password. Enter your new password, then select Update password.'
+          : _registering
+          ? 'Create an account. Enter your email, then your full name, then a password of at least twelve characters. Select Create job seeker account. Check your email for the confirmation link.'
+          : 'Welcome to EnableWork Plus. Enter your email and password, then select Sign in. For a new account, select Register as a job seeker. To recover access, enter your email and select Forgot password.';
+      final gestureHints = MediaQuery.accessibleNavigationOf(context)
+          ? ''
+          : ' Slide one finger over text and buttons to hear them. Double tap to activate. Drag two fingers to scroll.';
+      return AccountGestureGuide(
+        enabled: widget.accountVoice,
+        readContent: true,
+        page: instructions,
+        scroll: _formScroll,
+        child: Column(
+          children: [
+            Expanded(child: form),
+            _AccountVoiceControl(
+              enabled: widget.accountVoice,
+              instructions: instructions + gestureHints,
+              message: _message,
+              change: widget.onAccountVoice!,
+            ),
+          ],
+        ),
+      );
     },
+  );
+}
+
+class _AccountVoiceControl extends StatefulWidget {
+  const _AccountVoiceControl({
+    required this.enabled,
+    required this.instructions,
+    required this.message,
+    required this.change,
+  });
+  final bool enabled;
+  final String instructions;
+  final String? message;
+  final ValueChanged<bool> change;
+
+  @override
+  State<_AccountVoiceControl> createState() => _AccountVoiceControlState();
+}
+
+class _AccountVoiceControlState extends State<_AccountVoiceControl> {
+  void _announce() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.enabled) {
+        speakVoice(
+          context,
+          widget.message ?? widget.instructions,
+          automatic: true,
+        );
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.enabled) _announce();
+  }
+
+  @override
+  void didUpdateWidget(_AccountVoiceControl old) {
+    super.didUpdateWidget(old);
+    if (old.enabled && !widget.enabled) stopVoice();
+    if (widget.enabled &&
+        (!old.enabled ||
+            old.instructions != widget.instructions ||
+            (widget.message != null && old.message != widget.message)))
+      _announce();
+  }
+
+  @override
+  void dispose() {
+    if (widget.enabled) stopVoice();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    child: Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (widget.enabled)
+          IconButton(
+            tooltip: 'Repeat account instructions',
+            icon: const Icon(Icons.replay),
+            onPressed: () => speakVoice(context, widget.instructions),
+          ),
+        FloatingActionButton.extended(
+          heroTag: null,
+          onPressed: () => widget.change(!widget.enabled),
+          icon: Icon(
+            widget.enabled ? Icons.volume_off : Icons.record_voice_over,
+          ),
+          label: Text(
+            widget.enabled ? 'Turn off voice guide' : 'Turn on voice guide',
+          ),
+        ),
+      ],
+    ),
   );
 }

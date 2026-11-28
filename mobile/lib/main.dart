@@ -6,8 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import 'screens/sign_library.dart';
-
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'models/seeker_workspace.dart';
@@ -20,6 +18,8 @@ import 'screens/start_support_screen.dart';
 import 'screens/seeker_home.dart';
 import 'utils/preference_text_scaler.dart';
 import 'widgets/brand_identity.dart';
+import 'widgets/app_touch_guide.dart';
+import 'widgets/voice_guidance.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -170,24 +170,21 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     if (mounted &&
         (_preferences.textScale != value.textScale ||
             _preferences.highContrast != value.highContrast ||
-            _preferences.reduceMotion != value.reduceMotion)) {
+            _preferences.reduceMotion != value.reduceMotion ||
+            _preferences.enabledFeatures.contains('voice_guidance') != value.enabledFeatures.contains('voice_guidance'))) {
       setState(() => _preferences = value);
     }
   }
 
-  bool _libraryOpen = false;
-  Future<void> _openOfflineLibrary() async {
-    if (_libraryOpen) return;
-    _libraryOpen = true;
-    try {
-      await _navigator.currentState?.push(
-        MaterialPageRoute<void>(builder: (_) => const SignLibrary()),
-      );
-    } finally {
-      _libraryOpen = false;
-    }
-  }
-
+  // Voice Guidance includes the app's built-in touch exploration for signed-in
+  // job seekers. It provides left/right movement, double-tap activation and
+  // two-finger scrolling. Direct touch remains an explicit device choice for
+  // people who prefer ordinary single taps.
+  bool get _explore => !_start.contains(StartSupport.directTouch) &&
+      (_start.contains(StartSupport.explore) ||
+          (_user == null
+              ? _start.contains(StartSupport.accountVoice)
+              : _preferences.enabledFeatures.contains('voice_guidance')));
   ThemeData _theme(Brightness brightness, {bool contrast = false}) =>
       AppTheme.forBrightness(
         brightness,
@@ -222,43 +219,23 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
                 : _preferences.textScale,
           ),
           disableAnimations: system.disableAnimations || _reduceMotion,
-          accessibleNavigation: system.accessibleNavigation || _reduceMotion,
         ),
-        child: StreamBuilder<bool>(
+        child: AppTouchGuide(
+          enabled: androidVoice && _explore,
+          child: StreamBuilder<bool>(
           stream: widget.connectivity,
-          builder: (context, snapshot) => Column(
-            children: [
-              if (snapshot.data == false)
-                Material(
-                  color: Theme.of(context).colorScheme.secondaryContainer,
-                  child: SafeArea(
-                    bottom: false,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.cloud_off_outlined),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Semantics(
-                              liveRegion: true,
-                              child: const Text(
-                                'You are offline. Jobs and AI need internet.',
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: _openOfflineLibrary,
-                            child: const Text('Offline FSL'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              Expanded(child: child!),
-            ],
-          ),
+          builder: (context, snapshot) {
+            if (snapshot.data == false) {
+              return _OfflineConnectionScreen(
+                onRetry: () {
+                  widget.retryStartup?.call();
+                  setState(() {});
+                },
+              );
+            }
+            return child!;
+          },
+        ),
         ),
       );
     },
@@ -312,6 +289,33 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
                                 )
                               : AuthScreen(
                                   service: widget.service!,
+                                  accountVoice:
+                                      !_choosing &&
+                                      _start.contains(
+                                        StartSupport.accountVoice,
+                                      ),
+                                  onAccountVoice: (enabled) async {
+                                    setState(() {
+                                      if (enabled) {
+                                        _start.add(StartSupport.accountVoice);
+                                      } else {
+                                        _start.remove(
+                                          StartSupport.accountVoice,
+                                        );
+                                      }
+                                    });
+                                    try {
+                                      await StartPreferences.save(_start);
+                                    } catch (_) {
+                                      _messenger.currentState?.showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Voice guide preference applies for this session.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
                                   onDisplay:
                                       widget.deviceSupport && _user != null
                                       ? () => setState(() => _choosing = true)
@@ -355,10 +359,84 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         if (_choosing)
           StartSupportScreen(
             choices: _start,
+            touchExploration: _explore,
             change: (v) => setState(() => _start = v),
             finish: _finishStart,
           ),
       ],
     ),
   );
+}
+
+class _OfflineConnectionScreen extends StatelessWidget {
+  const _OfflineConnectionScreen({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(36, 32, 36, 42),
+          child: Column(
+            children: [
+              const Spacer(flex: 3),
+              Semantics(
+                liveRegion: true,
+                image: true,
+                label:
+                    'No internet connection. Check your internet connection and try again.',
+                child: ExcludeSemantics(
+                  child: Column(
+                    children: [
+                      Text(
+                        'No Internet Connection',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 32),
+                      Text(
+                        'Please check your internet\nconnection and try again.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.32,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const Spacer(flex: 2),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  shape: BoxShape.circle,
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.all(34),
+                  child: Icon(Icons.wifi_off_rounded, size: 92),
+                ),
+              ),
+              const Spacer(flex: 4),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.crimson,
+                  ),
+                  onPressed: onRetry,
+                  child: const Text('Try again'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

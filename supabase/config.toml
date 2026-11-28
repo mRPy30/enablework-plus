@@ -78,5 +78,9 @@ entrypoint = "./functions/resume-scan/index.ts"
 enabled = true
 verify_jwt = true
 entrypoint = "./functions/job-match/index.ts"
+[functions.provision-account]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/provision-account/index.ts"
 [analytics]
 enabled = false

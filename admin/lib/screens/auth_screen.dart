@@ -7,6 +7,8 @@ import '../services/auth_service.dart';
 import '../services/auth_callback.dart';
 import '../widgets/admin_widgets.dart';
 import '../theme/admin_theme.dart';
+import '../models/account_profile.dart';
+import 'recruitment_workspace.dart';
 
 /// Authentication foundation only; job, profile and administrative feature screens are deferred.
 class AuthScreen extends StatefulWidget {
@@ -32,6 +34,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _name = TextEditingController();
   StreamSubscription<AuthState>? _subscription;
   Future<bool>? _access;
+  bool _employer = false;
   String? _message;
   bool _busy = false;
   bool _recovering = false;
@@ -68,7 +71,8 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<bool> _checkAccess() async {
     if (!widget.service.hasSession) return false;
     try {
-      await widget.service.requireAccess();
+      final profile = await widget.service.requireAccess();
+      _employer = profile.role == AppRole.employer;
       return true;
     } catch (error) {
       _recovering = false;
@@ -129,6 +133,21 @@ class _AuthScreenState extends State<AuthScreen> {
       if (authenticated &&
           !_recovering &&
           widget.authenticatedBuilder != null) {
+        if (_employer) {
+          return ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: widget.service.signOut,
+                  child: const Text('Sign out'),
+                ),
+              ),
+              RecruitmentWorkspace(widget.service.client),
+            ],
+          );
+        }
         return widget.authenticatedBuilder!(context, widget.service.signOut);
       }
       return Center(
@@ -142,7 +161,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 const AdminBrand(),
                 const SizedBox(height: 16),
                 Text(
-                  _recovering ? 'Set administrator password' : 'Welcome back',
+                  _recovering ? 'Set account password' : 'Welcome back',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.headlineMedium
                       ?.copyWith(fontWeight: FontWeight.w800),
@@ -151,7 +170,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 Text(
                   _recovering
                       ? 'Create a new password for your secure console access.'
-                      : 'Sign in with a provisioned System Administrator account.',
+                      : 'Sign in with your administrator or employer account.',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodyLarge
                       ?.copyWith(color: AdminColors.muted),
@@ -182,7 +201,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         children: [
                           if (!_recovering)
                             Text(
-                              'System Administrator',
+                              'Administrator or employer',
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                           if (!_recovering) const SizedBox(height: 16),
