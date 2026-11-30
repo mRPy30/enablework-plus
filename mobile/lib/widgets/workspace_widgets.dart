@@ -13,8 +13,12 @@ class BusyIndicator extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (!MediaQuery.disableAnimationsOf(context))
-            const CircularProgressIndicator(),
+          CircularProgressIndicator(
+            // A still indicator remains visible for people who prefer reduced
+            // motion. Hiding all progress feedback makes a live request look
+            // as if the app has stopped responding.
+            value: MediaQuery.disableAnimationsOf(context) ? .68 : null,
+          ),
           const SizedBox(height: 12),
           Text(label, textAlign: TextAlign.center),
         ],
@@ -28,11 +32,15 @@ class SectionCard extends StatelessWidget {
     required this.title,
     required this.children,
     this.borderless = false,
+    this.icon,
+    this.itemSpacing = 0,
     super.key,
   });
   final String title;
   final List<Widget> children;
   final bool borderless;
+  final double itemSpacing;
+  final IconData? icon;
   @override
   Widget build(BuildContext context) => Card(
     margin: const EdgeInsets.only(bottom: 16),
@@ -47,16 +55,54 @@ class SectionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+          Row(
+            children: [
+              if (icon != null) ...[
+                _SectionIcon(icon!),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
-          ...children,
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0 && itemSpacing > 0) SizedBox(height: itemSpacing),
+            children[i],
+          ],
         ],
       ),
     ),
   );
+}
+
+class _SectionIcon extends StatelessWidget {
+  const _SectionIcon(this.icon);
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.primaryContainer,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(9),
+          child: Icon(icon, size: 21, color: colors.onPrimaryContainer),
+        ),
+      ),
+    );
+  }
 }
 
 class WorkspaceError extends StatelessWidget {
@@ -98,25 +144,23 @@ class WorkspaceError extends StatelessWidget {
 }
 
 class CareerHeading extends StatelessWidget {
-  const CareerHeading(this.title, {super.key});
+  const CareerHeading(this.title, {this.icon, super.key});
   final String title;
+  final IconData? icon;
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: 18),
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.primaryContainer,
-      borderRadius: BorderRadius.circular(22),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onPrimaryContainer,
+        if (icon != null) ...[_SectionIcon(icon!), const SizedBox(width: 12)],
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.headlineMedium
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
             ),
           ),
         ),

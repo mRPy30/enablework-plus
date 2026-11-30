@@ -6,7 +6,15 @@ import '../services/admin_repository.dart';
 import 'admin_live_panel.dart';
 import 'recruitment_workspace.dart';
 
-enum AdminSection { overview, seekers, companies, jobs, applications, activity }
+enum AdminSection {
+  overview,
+  seekers,
+  companies,
+  jobs,
+  recruitment,
+  applications,
+  activity,
+}
 
 class AdminShell extends StatefulWidget {
   const AdminShell({required this.onSignOut, this.repository, super.key});
@@ -26,6 +34,7 @@ class _AdminShellState extends State<AdminShell> {
     AdminSection.companies => 'Companies',
     AdminSection.jobs => 'Job postings',
     AdminSection.applications => 'Applications',
+    AdminSection.recruitment => 'Recruitment and accounts',
     AdminSection.activity => 'System activity',
   };
 
@@ -110,31 +119,10 @@ class _AdminShellState extends State<AdminShell> {
                 ),
                 _navItem(AdminSection.jobs, Icons.work_outline, 'Job Postings'),
                 if (widget.repository != null)
-                  ListTile(
-                    leading: const Icon(Icons.group_add_outlined),
-                    title: const Text('Recruitment and accounts'),
-                    onTap: () {
-                      if (compact) Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (ctx) => Scaffold(
-                            appBar: AppBar(
-                              title: const Text('Recruitment and accounts'),
-                            ),
-                            body: ListView(
-                              padding: const EdgeInsets.all(20),
-                              children: [
-                                RecruitmentWorkspace(
-                                  widget.repository!.auth.client,
-                                  administrator: true,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
+                  _navItem(
+                    AdminSection.recruitment,
+                    Icons.group_add_outlined,
+                    'Recruitment and accounts',
                   ),
                 _navItem(
                   AdminSection.applications,
@@ -180,7 +168,9 @@ class _AdminShellState extends State<AdminShell> {
   );
 
   Widget _content() {
-    if (widget.repository != null && _section != AdminSection.activity) {
+    if (widget.repository != null &&
+        _section != AdminSection.activity &&
+        _section != AdminSection.recruitment) {
       return AdminLivePanel(
         key: ValueKey(_section),
         repository: widget.repository!,
@@ -194,6 +184,10 @@ class _AdminShellState extends State<AdminShell> {
       AdminSection.companies => const _CompaniesPage(),
       AdminSection.jobs => const _JobsPage(),
       AdminSection.applications => const _ApplicationsPage(),
+      AdminSection.recruitment => RecruitmentWorkspace(
+        widget.repository!.auth.client,
+        administrator: true,
+      ),
       AdminSection.activity => const _ActivityPage(),
     };
   }
@@ -308,7 +302,7 @@ class _CompaniesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const _ManagementPage(
     title: 'Companies',
-    subtitle: 'Manage employer records used by published job postings. Companies do not have accounts or dashboards.',
+    subtitle: 'Manage employer records used by published job postings. Administrators can provision employer logins in Recruitment.',
     searchHint: 'Search company name or location',
     emptyTitle: 'No company records loaded',
     emptyMessage: 'Company records are managed by the System Administrator. Live data and write actions remain disabled until backend authorization is connected.',

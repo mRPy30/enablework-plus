@@ -1,10 +1,13 @@
+import '../widgets/touch_haptics.dart';
 import 'fsl_section_guide.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/seeker_workspace.dart';
 import '../services/seeker_repository.dart';
 import '../state/seeker_controller.dart';
 import '../widgets/workspace_widgets.dart';
+import '../theme/app_theme.dart';
 import 'resume_builder_screen.dart';
 import 'resume_scan_screen.dart';
 import '../services/resume_scan_repository.dart';
@@ -49,7 +52,9 @@ class _ResumesScreenState extends State<ResumesScreen> {
       if (!mounted || pdf == null) return;
       final saved = await widget.controller.upload(_title.text, pdf);
       if (mounted && !saved && widget.controller.error == null) {
-        setState(() => _error = 'Upload could not start. Please choose the PDF again.');
+        setState(
+          () => _error = 'Upload could not start. Please choose the PDF again.',
+        );
       }
       if (mounted && saved) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -130,14 +135,15 @@ class _ResumesScreenState extends State<ResumesScreen> {
         else
           SectionCard(
             title: 'Add a resume',
+            icon: Icons.note_add_outlined,
             children: [
               OutlinedButton.icon(
                 onPressed: busy
                     ? null
                     : () => Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => ResumeBuilderScreen(
-                            controller: widget.controller,
+                          builder: (_) => TouchSection.profile.region(
+                            ResumeBuilderScreen(controller: widget.controller),
                           ),
                         ),
                       ),
@@ -153,10 +159,7 @@ class _ResumesScreenState extends State<ResumesScreen> {
                 controller: _title,
                 enabled: !busy,
                 maxLength: 180,
-                decoration: const InputDecoration(
-                  labelText: 'Resume title',
-                  border: OutlineInputBorder(),
-                ),
+                decoration: const InputDecoration(labelText: 'Resume title'),
               ),
               const SizedBox(height: 12),
               FilledButton.icon(
@@ -184,73 +187,76 @@ class _ResumesScreenState extends State<ResumesScreen> {
               ),
             ],
           ),
-        for (final r in widget.controller.data!.resumes)
-          SectionCard(
-            title: r.title,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  Chip(label: Text(r.statusLabel)),
-                  if (r.isCurrent) const Chip(label: Text('Current resume')),
-                  if (r.isSubmitted)
-                    const Chip(label: Text('Used in an application')),
-                ],
-              ),
-              if (r.sizeBytes != null)
-                Text('${(r.sizeBytes! / 1024).ceil()} KiB · PDF'),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (r.canSelect && !r.isCurrent)
-                    OutlinedButton(
-                      onPressed: busy
-                          ? null
-                          : () => widget.controller.setCurrent(r.id),
-                      child: const Text('Make current'),
-                    ),
-                  if (r.status == ResumeStatus.pending)
-                    OutlinedButton(
-                      onPressed: busy
-                          ? null
-                          : () => widget.controller.retryValidation(r.id),
-                      child: const Text('Retry validation'),
-                    ),
-                  if (r.canRemove)
-                    TextButton(
-                      onPressed: busy ? null : () => _remove(r),
-                      child: Text(
-                        r.status == ResumeStatus.deleting
-                            ? 'Finish removal'
-                            : 'Remove',
+        for (final r in widget.controller.data!.resumes) _resumeCard(r, busy),
+      ],
+    );
+  }
+
+  Widget _resumeCard(ResumeRecord r, bool busy) {
+    final actions = <Widget>[
+      if (r.canSelect && !r.isCurrent)
+        OutlinedButton(
+          onPressed: busy ? null : () => widget.controller.setCurrent(r.id),
+          child: const Text('Make current'),
+        ),
+      if (r.status == ResumeStatus.pending)
+        OutlinedButton(
+          onPressed: busy
+              ? null
+              : () => widget.controller.retryValidation(r.id),
+          child: const Text('Retry validation'),
+        ),
+      if (r.canRemove)
+        TextButton(
+          onPressed: busy ? null : () => _remove(r),
+          child: Text(
+            r.status == ResumeStatus.deleting ? 'Finish removal' : 'Remove',
+          ),
+        ),
+      if (widget.scanRepository != null && r.status == ResumeStatus.ready)
+        OutlinedButton.icon(
+          onPressed: busy
+              ? null
+              : () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => TouchSection.profile.region(
+                      ResumeScanScreen(
+                        resumeId: r.id,
+                        resumeTitle: r.title,
+                        repository: widget.scanRepository!,
                       ),
                     ),
-                ],
-              ),
-              if (widget.scanRepository != null &&
-                  r.status == ResumeStatus.ready)
-                OutlinedButton.icon(
-                  onPressed: busy
-                      ? null
-                      : () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ResumeScanScreen(
-                              resumeId: r.id,
-                              repository: widget.scanRepository!,
-                            ),
-                          ),
-                        ),
-                  icon: const Icon(Icons.auto_awesome_outlined),
-                  label: const Text('Scan this resume'),
+                  ),
                 ),
-              if (r.isSubmitted)
-                const Text(
-                  'This version is retained with your submitted applications.',
-                ),
-            ],
+          icon: const Icon(Icons.auto_awesome_outlined),
+          label: const Text('Review this PDF'),
+        ),
+    ];
+    return SectionCard(
+      title: r.title,
+      itemSpacing: AppSpacing.compact,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            Chip(label: Text(r.statusLabel)),
+            if (r.isCurrent) const Chip(label: Text('Current resume')),
+            if (r.isSubmitted)
+              const Chip(label: Text('Used in an application')),
+          ],
+        ),
+        if (r.sizeBytes != null)
+          Text('${(r.sizeBytes! / 1024).ceil()} KiB · PDF'),
+        if (actions.isNotEmpty)
+          Wrap(
+            spacing: AppSpacing.compact,
+            runSpacing: AppSpacing.compact,
+            children: actions,
+          ),
+        if (r.isSubmitted)
+          const Text(
+            'This version is retained with your submitted applications.',
           ),
       ],
     );

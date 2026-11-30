@@ -1,2 +1,5 @@
-EnableWork+ greeting guide: adapted from HELLO, FSL-105 v2 by Isaiah Jassen Tupal (2023), https://doi.org/10.17632/48y2y99mb9.2 . CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ . Color grading and illustrated styling, animated WebP and still image. No endorsement implied.
-Home and Jobs prototype clips adapt the HELLO and UNDERSTAND recordings from FSL-105 v2 by Isaiah Jassen Tupal (2023), https://doi.org/10.17632/48y2y99mb9.2, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Added illustrated color treatment, captions and interface demonstrations. Navigation steps are visual demonstrations pending FSL translation review.
+EnableWork+ uses FSL-105 v2 by Isaiah Jassen Tupal (2023), https://doi.org/10.17632/48y2y99mb9.2, under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+
+The welcome animation and still, Home and Jobs clips, and guide-0 through guide-19 lessons adapt the recordings with a robot version of the EnableWork+ guide. The character uses tracked facial features, ceramic shading and a blue shell. The separate assistant portrait is an illustration derived from the guide. The lessons include the original recordings as an optional reference. No endorsement is implied.
+
+Home and Jobs include captions and interface demonstrations. The navigation steps and illustrated signing are prototypes pending FSL review.

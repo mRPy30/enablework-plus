@@ -1,3 +1,4 @@
+import '../widgets/touch_haptics.dart';
 import '../widgets/voice_guidance.dart';
 
 import 'package:flutter/material.dart';
@@ -28,7 +29,7 @@ class AuthenticatedJobFlow extends StatefulWidget {
   final VoidCallback onManage, onAccessLost;
   final ValueChanged<bool> onBusy;
   final JobMatchRepository? matcher;
-  final ValueChanged<SeekerApplication> onSubmitted;
+  final ValueChanged<SubmissionReceipt> onSubmitted;
   @override
   State<AuthenticatedJobFlow> createState() => _AuthenticatedJobFlowState();
 }
@@ -37,6 +38,7 @@ class _AuthenticatedJobFlowState extends State<AuthenticatedJobFlow> {
   late Future<({JobListing job, bool applied})> _request = _load();
   bool _review = false, _busy = false, _uncertain = false;
   String? _message;
+  bool _completed = false;
   Future<({JobListing job, bool applied})> _load() async {
     try {
       final job = await widget.repository.loadJob(widget.jobId);
@@ -49,18 +51,25 @@ class _AuthenticatedJobFlowState extends State<AuthenticatedJobFlow> {
   }
 
   Future<void> _perform(String? resumeId) async {
-    if (_busy) return;
+    if (_busy || _completed) return;
     setState(() {
       _busy = true;
       _message = null;
     });
     widget.onBusy(true);
-    SeekerApplication? application;
+    SubmissionReceipt? receipt;
     try {
-      application = resumeId == null
-          ? await widget.repository.findApplication(widget.jobId)
-          : await widget.repository.submitApplication(widget.jobId, resumeId);
-      if (mounted && application == null) {
+      if (resumeId == null) {
+        final existing = await widget.repository.findApplication(widget.jobId);
+        if (existing != null)
+          receipt = (application: existing, newlySubmitted: false);
+      } else {
+        receipt = await widget.repository.submitApplication(
+          widget.jobId,
+          resumeId,
+        );
+      }
+      if (mounted && receipt == null) {
         setState(
           () => _message =
               'No application has been confirmed yet. Check again shortly.',
@@ -85,7 +94,10 @@ class _AuthenticatedJobFlowState extends State<AuthenticatedJobFlow> {
         widget.onBusy(false);
       }
     }
-    if (mounted && application != null) widget.onSubmitted(application);
+    if (mounted && receipt != null) {
+      _completed = true;
+      widget.onSubmitted(receipt);
+    }
   }
 
   @override
@@ -131,25 +143,30 @@ class _AuthenticatedJobFlowState extends State<AuthenticatedJobFlow> {
                   ? null
                   : () => Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => JobMatchScreen(
-                          jobId: data.job.id,
-                          voiceGuide: voiceGuide,
-                          repository: widget.matcher!,
+                        builder: (_) => TouchSection.jobs.region(
+                          JobMatchScreen(
+                            jobId: data.job.id,
+                            jobTitle: data.job.title,
+                            voiceGuide: voiceGuide,
+                            repository: widget.matcher!,
+                          ),
                         ),
                       ),
                     ),
             );
           }
-          return ApplicationReview(
-            job: data.job,
-            resumes: widget.resumes,
-            authenticated: true,
-            busy: _busy,
-            uncertain: _uncertain,
-            message: _message,
-            onManage: widget.onManage,
-            onConfirm: _perform,
-            onCheckStatus: () => _perform(null),
+          return TouchSection.applications.region(
+            ApplicationReview(
+              job: data.job,
+              resumes: widget.resumes,
+              authenticated: true,
+              busy: _busy,
+              uncertain: _uncertain,
+              message: _message,
+              onManage: widget.onManage,
+              onConfirm: _perform,
+              onCheckStatus: () => _perform(null),
+            ),
           );
         },
       );

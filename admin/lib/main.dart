@@ -5,8 +5,10 @@ import 'services/app_config.dart';
 import 'services/auth_callback.dart';
 import 'services/auth_service.dart';
 import 'services/admin_repository.dart';
+import 'models/console_portal.dart';
 import 'screens/auth_screen.dart';
 import 'screens/admin_shell.dart';
+import 'screens/employer_shell.dart';
 import 'theme/admin_theme.dart';
 import 'widgets/admin_widgets.dart';
 
@@ -14,6 +16,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final passwordSetup = requestsPasswordSetup(Uri.base);
   final callbackError = initialAuthError(Uri.base);
+  final portal = ConsolePortal.fromUri(Uri.base);
   try {
     final config = AppConfig.fromEnvironment();
     await Supabase.initialize(
@@ -22,7 +25,10 @@ Future<void> main() async {
       debug: false,
       authOptions: FlutterAuthClientOptions(
         authFlowType: AuthFlowType.pkce,
-        persistSession: false,
+        localStorage: SharedPreferencesLocalStorage(
+          persistSessionKey:
+              'enablework-${Uri.parse(config.url).host}-${portal.name}-session',
+        ),
         // Surface rejected callbacks immediately, without an asynchronous
         // Auth stream error racing the first screen's subscription.
         detectSessionInUri: callbackError == null,
@@ -33,7 +39,9 @@ Future<void> main() async {
         service: AuthService(
           Supabase.instance.client,
           sameBrowserRedirect(Uri.base, config.redirectUrl),
+          expectedRole: portal.role,
         ),
+        portal: portal,
         passwordSetup: passwordSetup,
         initialMessage: callbackError,
       ),
@@ -48,18 +56,20 @@ class MainApp extends StatelessWidget {
     this.service,
     this.passwordSetup = false,
     this.initialMessage,
+    this.portal = ConsolePortal.administrator,
     super.key,
   });
   final AuthService? service;
   final bool passwordSetup;
   final String? initialMessage;
+  final ConsolePortal portal;
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'EnableWork+ Admin',
+    title: portal.title,
     debugShowCheckedModeBanner: false,
     theme: AdminTheme.light(),
     home: Scaffold(
-      appBar: AppBar(title: const Text('EnableWork+ Admin')),
+      appBar: AppBar(title: Text(portal.title)),
       body: SafeArea(
         child: service == null
             ? Center(
@@ -80,8 +90,8 @@ class MainApp extends StatelessWidget {
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
                             const SizedBox(height: 8),
-                            const Text(
-                              'Configure the approved EnableWork+ Supabase connection to enable administrator authentication. No preview records are shown.',
+                            Text(
+                              'Configure the approved EnableWork+ Supabase connection to enable ${portal.signInLabel.toLowerCase()} authentication. No preview records are shown.',
                               textAlign: TextAlign.center,
                             ),
                           ],
@@ -93,12 +103,19 @@ class MainApp extends StatelessWidget {
               )
             : AuthScreen(
                 service: service!,
+                portal: portal,
                 passwordSetup: passwordSetup,
                 initialMessage: initialMessage,
-                authenticatedBuilder: (context, signOut) => AdminShell(
-                  onSignOut: signOut,
-                  repository: AdminRepository(service!),
-                ),
+                authenticatedBuilder: (context, signOut) =>
+                    portal == ConsolePortal.administrator
+                    ? AdminShell(
+                        onSignOut: signOut,
+                        repository: AdminRepository(service!),
+                      )
+                    : EmployerShell(
+                        client: service!.client,
+                        onSignOut: signOut,
+                      ),
               ),
       ),
     ),

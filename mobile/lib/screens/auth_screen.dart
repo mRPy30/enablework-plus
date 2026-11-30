@@ -229,7 +229,12 @@ class _AuthScreenState extends State<AuthScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const BrandIdentity(),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 188),
+                    child: const BrandIdentity(),
+                  ),
+                ),
                 const FslSectionGuide(GuideSection.account),
                 const SizedBox(height: 12),
                 Text(
@@ -315,7 +320,7 @@ class _AuthScreenState extends State<AuthScreen> {
                               ),
                               maxLength: 120,
                             ),
-                          if (!_recovering) const SizedBox(height: 4),
+                          if (!_recovering) const SizedBox(height: 12),
                           TextField(
                             controller: _password,
                             focusNode: _passwordFocus,
@@ -392,6 +397,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                       child: const Text('Create job seeker account'),
                     ),
+                    const SizedBox(height: 8),
                     TextButton(
                       onPressed: _busy
                           ? null
@@ -415,6 +421,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                       child: const Text('Sign in'),
                     ),
+                    const SizedBox(height: 8),
                     TextButton(
                       onPressed: _busy
                           ? null
@@ -425,6 +432,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             }),
                       child: const Text('Register as a job seeker'),
                     ),
+                    const SizedBox(height: 8),
                     TextButton(
                       onPressed: _busy
                           ? null

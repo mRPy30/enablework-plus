@@ -1,5 +1,6 @@
 import '../widgets/account_gesture_guide.dart';
 import '../widgets/voice_guidance.dart';
+import '../widgets/data_refresh.dart';
 import 'fsl_section_guide.dart';
 
 import 'package:flutter/material.dart';
@@ -17,21 +18,32 @@ class DashboardScreen extends StatelessWidget {
     required this.openResumes,
     required this.openJob,
     this.startSearch,
+    this.openCompanies,
     this.openSignSupport,
     this.demoJobs,
     super.key,
-  });
+  }) : publishedJobs = null,
+       retryJobs = null,
+       refreshHome = null;
   const DashboardScreen.authenticated({
+    this.openCompanies,
+    this.publishedJobs,
+    this.retryJobs,
+    this.refreshHome,
+    this.openJob,
     this.startSearch,
     this.openSignSupport,
     required this.data,
     required this.openTab,
     required this.openResumes,
     super.key,
-  }) : demoJobs = null,
-       openJob = null;
+  }) : demoJobs = null;
 
+  final Future<List<JobListing>>? publishedJobs;
+  final VoidCallback? retryJobs;
+  final Future<String> Function()? refreshHome;
   final VoidCallback? openSignSupport;
+  final VoidCallback? openCompanies;
   final void Function(bool voice)? startSearch;
   final SeekerWorkspace data;
   final VoidCallback openResumes;
@@ -127,13 +139,19 @@ class DashboardScreen extends StatelessWidget {
           ],
         ),
     ];
-    return JobGuideList(
+    final list = JobGuideList(
       enabled: VoiceScope.of(context),
       page: 'Home',
       key: const PageStorageKey('seeker-dashboard'),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        WelcomeGuide(name: firstName),
+        _HomeVoiceGreeting(
+          name: firstName,
+          previewJobs: jobs,
+          publishedJobs: publishedJobs,
+        ),
+        WelcomeGuide(name: firstName, showInlineSigner: false),
+        const SizedBox(height: 12),
         const FslSectionGuide(GuideSection.home),
         const SizedBox(height: 16),
         FilledButton.icon(
@@ -142,14 +160,28 @@ class DashboardScreen extends StatelessWidget {
           icon: const Icon(Icons.search),
           label: const Text('Search jobs, companies or skills'),
           style: FilledButton.styleFrom(
+            elevation: MediaQuery.highContrastOf(context) ? 0 : 2,
+            shadowColor: colors.shadow.withValues(alpha: .14),
             backgroundColor: colors.surface,
             foregroundColor: colors.onSurface,
             iconColor: colors.primary,
-            side: BorderSide.none,
+            side: BorderSide(color: colors.outlineVariant),
             alignment: Alignment.centerLeft,
             minimumSize: const Size.fromHeight(56),
           ),
         ),
+        if (openCompanies != null) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: openCompanies,
+            icon: const Icon(Icons.apartment_rounded),
+            label: const Text('Browse companies'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+              alignment: Alignment.centerLeft,
+            ),
+          ),
+        ],
         const SizedBox(height: 24),
 
         if (accessibilityActions.isNotEmpty) ...[
@@ -157,6 +189,16 @@ class DashboardScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 20,
             children: accessibilityActions,
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (jobs != null || publishedJobs != null) ...[
+          _LatestJobs(
+            preview: jobs,
+            published: publishedJobs,
+            retry: retryJobs,
+            openJob: openJob ?? (_) => openTab(1),
+            browse: () => openTab(1),
           ),
           const SizedBox(height: 24),
         ],
@@ -188,11 +230,6 @@ class DashboardScreen extends StatelessWidget {
                         Icons.description_outlined,
                         'Manage resumes',
                         openResumes,
-                      ),
-                      (
-                        Icons.accessibility_new,
-                        'Accessibility settings',
-                        () => openTab(4),
                       ),
                     ])
                   SizedBox(
@@ -234,9 +271,9 @@ class DashboardScreen extends StatelessWidget {
             );
           },
         ),
-        if (jobs == null) ...[
-          ...applicationOverview,
-          const _Heading('Job opportunities'),
+        ...applicationOverview,
+        if (jobs == null && publishedJobs == null) ...[
+          const _Heading('Latest jobs'),
           SectionCard(
             borderless: true,
             title: 'Find your next role',
@@ -247,17 +284,133 @@ class DashboardScreen extends StatelessWidget {
               _Link('See all jobs', () => openTab(1)),
             ],
           ),
-        ] else ...[
-          const _Heading('Job opportunities'),
-          if (jobs.isEmpty)
-            const Text('No sample listings available.')
-          else
-            for (final job in jobs.take(2))
-              _JobCard(job: job, open: () => openJob!(job)),
-          _Link('See all jobs', () => openTab(1)),
-          ...applicationOverview,
         ],
       ],
+    );
+    final reload = refreshHome;
+    return reload == null
+        ? list
+        : DataRefresh(
+            label: 'Home',
+            reload: reload,
+            showRefreshButton: false,
+            child: list,
+          );
+  }
+}
+
+/// Waits for the actual job catalog before speaking a single, short home
+/// orientation. The state lives with Home, not the catalog widget, so refreshes
+/// and rebuilds cannot repeat a greeting unexpectedly.
+class _HomeVoiceGreeting extends StatefulWidget {
+  const _HomeVoiceGreeting({
+    required this.name,
+    required this.previewJobs,
+    required this.publishedJobs,
+  });
+
+  final String name;
+  final List<JobListing>? previewJobs;
+  final Future<List<JobListing>>? publishedJobs;
+
+  @override
+  State<_HomeVoiceGreeting> createState() => _HomeVoiceGreetingState();
+}
+
+class _HomeVoiceGreetingState extends State<_HomeVoiceGreeting> {
+  String? _guidance;
+  bool _announced = false;
+  Future<List<JobListing>>? _observedCatalog;
+
+  @override
+  void initState() {
+    super.initState();
+    // VoiceScope is an inherited setting, so wait until this widget is in the
+    // tree before deciding whether an automatic announcement is appropriate.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadGreeting();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeVoiceGreeting oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A catalog refresh changes the count, but it must not replay an
+    // unsolicited greeting after the user has started using Home.
+    if (oldWidget.previewJobs != widget.previewJobs ||
+        oldWidget.publishedJobs != widget.publishedJobs) {
+      _loadGreeting();
+    }
+  }
+
+  void _loadGreeting() {
+    if (widget.previewJobs case final jobs?) {
+      _ready(jobs);
+      return;
+    }
+    final catalog = widget.publishedJobs;
+    if (catalog == null || identical(catalog, _observedCatalog)) return;
+    _observedCatalog = catalog;
+    catalog.then(_ready, onError: (_, _) => _unavailable());
+  }
+
+  String _messageFor(int count) {
+    final greeting = widget.name.isEmpty
+        ? 'Hello! I hope you are doing well today.'
+        : 'Hello, ${widget.name}! I hope you are doing well today.';
+    final opportunities = count == 0
+        ? 'There are currently no available job postings. You can check again later.'
+        : 'We currently have $count ${count == 1 ? 'job opportunity' : 'job opportunities'} available for you.';
+    return '$greeting $opportunities You are on the Home screen. You can search for jobs or explore quick actions. Quick actions include Find jobs, My applications, and Manage resumes.';
+  }
+
+  void _ready(List<JobListing> jobs) {
+    if (!mounted) return;
+    final message = _messageFor(jobs.length);
+    setState(() => _guidance = message);
+    _announceOnce(message);
+  }
+
+  void _unavailable() {
+    if (!mounted) return;
+    final greeting = widget.name.isEmpty
+        ? 'Hello! I hope you are doing well today.'
+        : 'Hello, ${widget.name}! I hope you are doing well today.';
+    final message =
+        '$greeting You are on the Home screen. Job opportunities are temporarily unavailable. You can search for jobs or explore quick actions.';
+    setState(() => _guidance = message);
+    _announceOnce(message);
+  }
+
+  void _announceOnce(String message) {
+    if (_announced || !VoiceScope.of(context)) return;
+    _announced = true;
+    final greeting = widget.name.isEmpty
+        ? 'Hello! I hope you are doing well today.'
+        : 'Hello, ${widget.name}! I hope you are doing well today.';
+    final countAndGuide = message.substring(greeting.length).trim();
+    speakVoiceSequence(context, [greeting, countAndGuide], automatic: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final message = _guidance;
+    if (message != null) _announceOnce(message);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final message = _guidance;
+    if (message == null || !VoiceScope.of(context)) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        label: 'Home voice guidance is ready.',
+        child: VoiceActions('Repeat Home guidance', message),
+      ),
     );
   }
 }
@@ -301,7 +454,7 @@ class _ProfileCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ColoredBox(
-            color: colors.primary,
+            color: colors.primaryContainer,
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -331,7 +484,7 @@ class _ProfileCard extends StatelessWidget {
                           child: Text(
                             location,
                             style: theme.textTheme.labelLarge?.copyWith(
-                              color: colors.onPrimary,
+                              color: colors.onPrimaryContainer,
                             ),
                             textAlign: TextAlign.end,
                           ),
@@ -341,7 +494,7 @@ class _ProfileCard extends StatelessWidget {
                         ExcludeSemantics(
                           child: Icon(
                             Icons.notifications_none_outlined,
-                            color: colors.onPrimary,
+                            color: colors.onPrimaryContainer,
                           ),
                         ),
                     ],
@@ -354,7 +507,7 @@ class _ProfileCard extends StatelessWidget {
                           ? 'Welcome back'
                           : 'Welcome, ${name.isEmpty ? 'job seeker' : name}',
                       style: theme.textTheme.headlineSmall?.copyWith(
-                        color: colors.onPrimary,
+                        color: colors.onPrimaryContainer,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -363,7 +516,7 @@ class _ProfileCard extends StatelessWidget {
                     Text(
                       headline,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onPrimary,
+                        color: colors.onPrimaryContainer,
                       ),
                     ),
                 ],
@@ -443,8 +596,148 @@ class _ProfileCard extends StatelessWidget {
   }
 }
 
+class _LatestJobs extends StatefulWidget {
+  const _LatestJobs({
+    required this.preview,
+    required this.published,
+    required this.retry,
+    required this.openJob,
+    required this.browse,
+  });
+
+  final List<JobListing>? preview;
+  final Future<List<JobListing>>? published;
+  final VoidCallback? retry;
+  final ValueChanged<JobListing> openJob;
+  final VoidCallback browse;
+
+  @override
+  State<_LatestJobs> createState() => _LatestJobsState();
+}
+
+enum _HomeSort {
+  newest('Newest first'),
+  title('Job title A–Z');
+
+  const _HomeSort(this.label);
+  final String label;
+}
+
+class _LatestJobsState extends State<_LatestJobs>
+    with AutomaticKeepAliveClientMixin {
+  var sort = _HomeSort.newest;
+  @override
+  bool get wantKeepAlive => true;
+
+  Widget _list(List<JobListing> jobs) {
+    // The published catalog arrives in publication order, newest first.
+    final ordered = jobs.toList();
+    if (sort == _HomeSort.title) {
+      ordered.sort((a, b) {
+        final byTitle = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        return byTitle == 0 ? a.id.compareTo(b.id) : byTitle;
+      });
+    }
+    if (ordered.isEmpty) {
+      return Text(
+        widget.preview == null
+            ? 'No published jobs available right now.'
+            : 'No sample listings available.',
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final job in ordered.take(2))
+          _JobCard(
+            job: job,
+            sample: widget.preview != null,
+            open: () => widget.openJob(job),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                'Latest jobs',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            PopupMenuButton<_HomeSort>(
+              tooltip: 'Sort latest jobs',
+              initialValue: sort,
+              onSelected: (value) => setState(() => sort = value),
+              itemBuilder: (_) => [
+                for (final value in _HomeSort.values)
+                  CheckedPopupMenuItem(
+                    value: value,
+                    checked: sort == value,
+                    child: Text(value.label),
+                  ),
+              ],
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.sort, size: 20),
+                    const SizedBox(width: 6),
+                    Flexible(child: Text(sort.label)),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (widget.preview case final preview?)
+          _list(preview)
+        else
+          FutureBuilder<List<JobListing>>(
+            future: widget.published,
+            builder: (_, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const BusyIndicator(label: 'Loading latest jobs');
+              }
+              if (snapshot.hasError) {
+                return SectionCard(
+                  title: 'Latest jobs could not be loaded',
+                  children: [
+                    TextButton.icon(
+                      onPressed: widget.retry,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Try again'),
+                    ),
+                  ],
+                );
+              }
+              return _list(snapshot.requireData);
+            },
+          ),
+        _Link('See all jobs', widget.browse),
+      ],
+    );
+  }
+}
+
 class _JobCard extends StatelessWidget {
-  const _JobCard({required this.job, required this.open});
+  const _JobCard({required this.job, required this.open, required this.sample});
+  final bool sample;
   final JobListing job;
   final VoidCallback open;
   @override
@@ -454,29 +747,34 @@ class _JobCard extends StatelessWidget {
         .where((s) => s.trim().isNotEmpty)
         .join(' · ');
     return Card(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.secondaryContainer,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Text(
-                  'Sample listing',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.onSecondaryContainer,
-                    fontWeight: FontWeight.bold,
+            if (sample) ...[
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    'Sample listing',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.onSecondaryContainer,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
+              const SizedBox(height: 8),
+            ],
             Semantics(
               header: true,
               child: Text(job.title, style: theme.textTheme.titleLarge),

@@ -4,11 +4,13 @@ EnableWork+ helps persons with disabilities find and apply for employment opport
 
 ## Approved scope
 
-Exactly two system roles exist:
+EnableWork+ supports three account roles:
 - **PWD Job Seeker:** Android registration/login, profile/resume management, accessibility preferences, dashboard, job discovery/applications/status, and the approved AI features in later phases.
 - **System Administrator:** Web login, job seeker management, employer/company records, job postings, application monitoring/status updates, and basic statistics.
 
-Employers are company records managed by administrators. They have no accounts, login, dashboard, or self-service publishing.
+- **Employer:** An administrator provisions a login linked to an active company. Employers manage their company’s postings, invite job seekers and track invitation outcomes in the web console.
+
+The job seeker’s notification bell shows invitations and application updates. Optional Android push delivery uses Firebase Cloud Messaging. See [Android notification setup](docs/android-notifications.md).
 
 Technology: Flutter/Dart for Android and the approved Flutter Web admin; Supabase PostgreSQL, Auth, Storage, RLS and Edge Functions. OpenAI requests will run only through secure Edge Functions in Phase 6. No AI integration is present.
 

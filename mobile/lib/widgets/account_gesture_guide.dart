@@ -1,3 +1,5 @@
+import 'touch_haptics.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 
@@ -69,7 +71,9 @@ class _AccountGestureGuideState extends State<AccountGestureGuide> {
       }
       if (w is NavigationDestination) {
         final bar = e.findAncestorWidgetOfExactType<NavigationBar>();
-        final index = bar?.destinations.indexOf(w) ?? -1;
+        final region = e.findAncestorWidgetOfExactType<TouchRegion>();
+        final index =
+            bar?.destinations.indexWhere((d) => d == w || d == region) ?? -1;
         if (bar != null && index >= 0 && bar.onDestinationSelected != null) {
           final selected = index == bar.selectedIndex ? ', selected' : '';
           items.add((
@@ -250,7 +254,13 @@ class _AccountGestureGuideState extends State<AccountGestureGuide> {
                   children: [
                     for (final destination in bar.destinations)
                       Expanded(
-                        child: destination == _selected!.widget
+                        child:
+                            destination == _selected!.widget ||
+                                destination ==
+                                    _selected!
+                                        .findAncestorWidgetOfExactType<
+                                          TouchRegion
+                                        >()
                             ? Container(
                                 key: const ValueKey('explored tab indicator'),
                                 margin: const EdgeInsets.symmetric(

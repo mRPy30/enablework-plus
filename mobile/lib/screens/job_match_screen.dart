@@ -1,6 +1,8 @@
 import 'fsl_section_guide.dart';
 import '../widgets/account_gesture_guide.dart';
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,12 +12,14 @@ import '../widgets/workspace_widgets.dart';
 class JobMatchScreen extends StatefulWidget {
   const JobMatchScreen({
     required this.jobId,
+    required this.jobTitle,
     required this.repository,
     this.voiceGuide = false,
     super.key,
   });
   final bool voiceGuide;
   final String jobId;
+  final String jobTitle;
   final JobMatchRepository repository;
   @override
   State<JobMatchScreen> createState() => _JobMatchScreenState();
@@ -34,6 +38,20 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
     setState(() {
       _request = request;
     });
+    if (widget.voiceGuide) {
+      unawaited(
+        _tts
+            .invokeMethod<void>('speak', {
+              'text': 'Reviewing job fit securely. Please wait.',
+              'automatic': true,
+            })
+            .catchError((Object _) {}),
+      );
+    }
+    request.then<void>(
+      (_) => _stopReading(),
+      onError: (Object error, StackTrace stackTrace) => _stopReading(),
+    );
   }
 
   @override
@@ -95,21 +113,22 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
       page: widget.jobId,
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'This explains profile-to-job alignment. It is not a hiring score or decision.',
+        Text(
+          'Selected job: ${widget.jobTitle}',
+          style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 16),
         if (_request == null)
           SectionCard(
-            title: 'Start job fit review',
+            title: 'Compare your profile with this job',
             children: [
               const Text(
-                'The review compares the skills saved in your profile with this job posting. It does not use a microphone or make a hiring decision. Results are visible only in your account.',
+                'When you start, AI compares this posting with your saved profile, including skills, work preferences and any accommodation notes you entered. You’ll see matching skills and requirements to check as you decide whether to apply.',
               ),
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: _startReview,
-                child: const Text('Start secure job fit review'),
+                child: const Text('Compare profile with job'),
               ),
             ],
           )
@@ -118,7 +137,13 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
             future: _request,
             builder: (context, snapshot) {
               if (snapshot.connectionState != ConnectionState.done) {
-                return const BusyIndicator(label: 'Reviewing job fit securely');
+                return Semantics(
+                  liveRegion: true,
+                  label: 'Reviewing job fit securely. Please wait.',
+                  child: const BusyIndicator(
+                    label: 'Reviewing job fit securely',
+                  ),
+                );
               }
               if (snapshot.hasError) {
                 return SectionCard(

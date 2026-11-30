@@ -17,7 +17,9 @@ Deno.serve(async (request: Request) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const openAiKey = Deno.env.get("OPENAI_API_KEY");
+  // OPENAI_API_KEY is the preferred name. OPEN_API_KEY keeps the existing
+  // project configuration working while the secret is renamed in Supabase.
+  const openAiKey = Deno.env.get("OPENAI_API_KEY") ?? Deno.env.get("OPEN_API_KEY");
   if (!supabaseUrl || !anonKey || !serviceKey || !openAiKey) {
     return json(503, { error: "AI scanner is not configured" });
   }

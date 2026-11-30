@@ -1,9 +1,21 @@
 import '../models/career_preview.dart';
 import '../models/seeker_workspace.dart';
 import '../services/seeker_repository.dart';
+import '../services/career_repository.dart';
 
 /// Fictional session owned by the demo entry point. No disk or network access.
-class DemoWorkspace implements SeekerRepository, CareerPreview {
+class DemoWorkspace
+    implements SeekerRepository, CareerPreview, CompanyDirectoryRepository {
+  @override
+  Future<List<CompanyListing>> loadCompanies() async {
+    final names = jobs.map((job) => job.company).toSet().toList()..sort();
+    return [for (final name in names) CompanyListing(id: name, name: name)];
+  }
+
+  @override
+  Future<List<JobListing>> loadCompanyJobs(String companyId) async =>
+      jobs.where((job) => job.company == companyId).toList();
+
   @override
   String get userId => 'demo-seeker';
 
@@ -31,7 +43,11 @@ class DemoWorkspace implements SeekerRepository, CareerPreview {
       'remote',
       'full_time',
       'Demo posting for client presentation only. Review support records, document quality findings, and prepare clear written feedback for a remote team.',
-      ['Written task instructions', 'Flexible break scheduling', 'Remote-first setup'],
+      [
+        'Written task instructions',
+        'Flexible break scheduling',
+        'Remote-first setup',
+      ],
     ),
     JobListing(
       'filinvest-records',
@@ -87,8 +103,11 @@ class DemoWorkspace implements SeekerRepository, CareerPreview {
   var _sequence = 0;
   @override
   Future<void> uploadProfilePhoto(PickedImage image) async {
-    throw const WorkspaceFailure('Profile photos are unavailable in this preview.');
+    throw const WorkspaceFailure(
+      'Profile photos are unavailable in this preview.',
+    );
   }
+
   @override
   Future<SeekerWorkspace> load() async => SeekerWorkspace(
     profile: _profile,

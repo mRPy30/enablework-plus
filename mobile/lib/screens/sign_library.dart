@@ -1,3 +1,5 @@
+import '../widgets/touch_haptics.dart';
+
 import 'dart:convert';
 
 import 'package:camera/camera.dart';
@@ -80,12 +82,14 @@ class _SignLibraryState extends State<SignLibrary> {
               child: FutureBuilder<List<Map<String, dynamic>>>(
                 future: catalog,
                 builder: (context, snapshot) {
-                  if (snapshot.hasError)
+                  if (snapshot.hasError) {
                     return const Center(
                       child: Text('The sign library could not be loaded.'),
                     );
-                  if (!snapshot.hasData)
+                  }
+                  if (!snapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());
+                  }
                   final signs = snapshot.requireData
                       .where(
                         (s) =>
@@ -99,12 +103,14 @@ class _SignLibraryState extends State<SignLibrary> {
                                     .contains(query)),
                       )
                       .toList();
-                  if (signs.isEmpty)
+                  if (signs.isEmpty) {
                     return const Center(
                       child: Text('No signs match this search.'),
                     );
-                  return ListView.builder(
+                  }
+                  return ListView.separated(
                     itemCount: signs.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (context, i) {
                       final sign = signs[i];
                       return ListTile(
@@ -114,11 +120,13 @@ class _SignLibraryState extends State<SignLibrary> {
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute<void>(
-                            builder: (_) => _Lesson(
-                              id: sign['id'],
-                              label: sign['label'],
-                              filipino: sign['filipino'],
-                              practice: widget.practice,
+                            builder: (_) => TouchSection.settings.region(
+                              _Lesson(
+                                id: sign['id'],
+                                label: sign['label'],
+                                filipino: sign['filipino'],
+                                practice: widget.practice,
+                              ),
                             ),
                           ),
                         ),
@@ -141,15 +149,20 @@ class _Lesson extends StatefulWidget {
     required this.label,
     required this.filipino,
     required this.practice,
+    this.originalRecording = false,
   });
   final String id, label, filipino;
-  final bool practice;
+  final bool practice, originalRecording;
   @override
   State<_Lesson> createState() => _LessonState();
 }
 
 class _LessonState extends State<_Lesson> with WidgetsBindingObserver {
-  late final video = VideoPlayerController.asset('assets/fsl/${widget.id}.mp4');
+  late final video = VideoPlayerController.asset(
+    widget.originalRecording
+        ? 'assets/fsl/${widget.id}.mp4'
+        : 'assets/fsl/guide-${widget.id}.mp4',
+  );
   late final ready = video.initialize();
   CameraController? camera;
   int generation = 0;
@@ -222,7 +235,13 @@ class _LessonState extends State<_Lesson> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.label)),
+    appBar: AppBar(
+      title: Text(
+        widget.originalRecording
+            ? '${widget.label} · Original recording'
+            : widget.label,
+      ),
+    ),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(16),
@@ -232,10 +251,12 @@ class _LessonState extends State<_Lesson> with WidgetsBindingObserver {
           FutureBuilder<void>(
             future: ready,
             builder: (context, snap) {
-              if (snap.hasError)
+              if (snap.hasError) {
                 return const Text('This video could not be played.');
-              if (snap.connectionState != ConnectionState.done)
+              }
+              if (snap.connectionState != ConnectionState.done) {
                 return const Center(child: CircularProgressIndicator());
+              }
               return ValueListenableBuilder<VideoPlayerValue>(
                 valueListenable: video,
                 builder: (context, value, _) => Column(
@@ -250,8 +271,9 @@ class _LessonState extends State<_Lesson> with WidgetsBindingObserver {
                           await video.pause();
                           return;
                         }
-                        if (value.isCompleted)
+                        if (value.isCompleted) {
                           await video.seekTo(Duration.zero);
+                        }
                         if (mounted) await video.play();
                       },
                       icon: Icon(
@@ -270,6 +292,28 @@ class _LessonState extends State<_Lesson> with WidgetsBindingObserver {
               );
             },
           ),
+          if (!widget.originalRecording)
+            TextButton(
+              onPressed: () async {
+                if (video.value.isPlaying) await video.pause();
+                if (!context.mounted) return;
+                if (camera != null || opening) setState(stopCamera);
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => TouchSection.settings.region(
+                      _Lesson(
+                        id: widget.id,
+                        label: widget.label,
+                        filipino: widget.filipino,
+                        practice: false,
+                        originalRecording: true,
+                      ),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('View original FSL recording'),
+            ),
           if (widget.practice) ...[
             const Text(
               'Watch the sign, then use your camera like a mirror. The preview is not recorded or scored.',
@@ -294,7 +338,7 @@ class _LessonState extends State<_Lesson> with WidgetsBindingObserver {
           ],
           const SizedBox(height: 16),
           const Text(
-            'Video from FSL-105 v2 by Isaiah Jassen Tupal (2023). Converted to MP4 without audio. DOI 10.17632/48y2y99mb9.2. Creative Commons Attribution 4.0 (creativecommons.org/licenses/by/4.0/).',
+            'The illustrated guide follows the recorded signer. Source footage from FSL-105 v2 by Isaiah Jassen Tupal (2023), used under CC BY 4.0 (creativecommons.org/licenses/by/4.0/). DOI 10.17632/48y2y99mb9.2.',
           ),
         ],
       ),

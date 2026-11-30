@@ -1,4 +1,5 @@
 import 'fsl_section_guide.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/seeker_workspace.dart';
@@ -64,8 +65,7 @@ class _ResumeBuilderScreenState extends State<ResumeBuilderScreen> {
         textCapitalization: TextCapitalization.sentences,
         decoration: InputDecoration(
           labelText: profileFieldLabels[key],
-          helperText: helperText,
-          border: const OutlineInputBorder(),
+          helper: helperText == null ? null : Text(helperText),
         ),
         validator: (value) => validateProfileField(key, value ?? ''),
         onChanged: (_) => _dirty = true,
@@ -96,64 +96,73 @@ class _ResumeBuilderScreenState extends State<ResumeBuilderScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Form(
-    key: _form,
-    child: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const CareerHeading('Build your accessible resume'),
-        const FslSectionGuide(GuideSection.builder),
-        const Text(
-          'Create a structured resume from your profile. You control every field, and nothing is sent to an AI service yet.',
-        ),
-        const SizedBox(height: 16),
-        SectionCard(
-          title: 'Identity and headline',
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Form(
+        key: _form,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
           children: [
-            _field('full_name'),
-            _field('headline', helperText: 'Use a short professional title.'),
-          ],
-        ),
-        SectionCard(
-          title: 'Professional summary',
-          children: [_field('summary', lines: 4)],
-        ),
-        SectionCard(
-          title: 'Education and experience',
-          children: [
-            _field('education_summary', lines: 4),
-            _field('experience_summary', lines: 4),
-          ],
-        ),
-        SectionCard(
-          title: 'Skills and access needs',
-          children: [
-            _field(
-              'skills',
-              lines: 2,
-              helperText: 'Separate skills with commas.',
+            const CareerHeading('Build your accessible resume'),
+            const FslSectionGuide(GuideSection.builder),
+            const SizedBox(height: 8),
+            Text(
+              'Create a structured resume from your profile. You control every field, and nothing is sent to an AI service yet.',
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
-            _field(
-              'accommodation_needs',
-              lines: 3,
-              helperText: 'Describe workplace adjustments you want to discuss. Medical details are not needed.',
+            const SizedBox(height: 16),
+            SectionCard(
+              title: 'Identity and headline',
+              children: [
+                _field('full_name'),
+                _field(
+                  'headline',
+                  helperText: 'Use a short professional title.',
+                ),
+              ],
+            ),
+            SectionCard(
+              title: 'Professional summary',
+              children: [_field('summary', lines: 4)],
+            ),
+            SectionCard(
+              title: 'Education and experience',
+              children: [
+                _field('education_summary', lines: 4),
+                _field('experience_summary', lines: 4),
+              ],
+            ),
+            SectionCard(
+              title: 'Skills and access needs',
+              children: [
+                _field(
+                  'skills',
+                  lines: 2,
+                  helperText: 'Separate skills with commas.',
+                ),
+                _field(
+                  'accommodation_needs',
+                  lines: 3,
+                  helperText: 'Describe workplace adjustments you want to discuss. Medical details are not needed.',
+                ),
+              ],
+            ),
+            FilledButton(
+              onPressed: widget.controller.busy ? null : _save,
+              child: const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('Save resume profile', textAlign: TextAlign.center),
+              ),
+            ),
+            TextButton(
+              onPressed: widget.controller.busy || !_dirty
+                  ? null
+                  : () => setState(() => _hydrate(_base)),
+              child: const Text('Discard edits'),
             ),
           ],
         ),
-        FilledButton(
-          onPressed: widget.controller.busy ? null : _save,
-          child: const Padding(
-            padding: EdgeInsets.all(12),
-            child: Text('Save resume profile'),
-          ),
-        ),
-        TextButton(
-          onPressed: widget.controller.busy || !_dirty
-              ? null
-              : () => setState(() => _hydrate(_base)),
-          child: const Text('Discard edits'),
-        ),
-      ],
+      ),
     ),
   );
 }

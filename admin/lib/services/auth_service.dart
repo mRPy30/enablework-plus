@@ -3,12 +3,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/account_profile.dart';
 
 class AuthService {
-  AuthService(this.client, this.redirectUrl);
+  AuthService(this.client, this.redirectUrl, {required this.expectedRole});
   final SupabaseClient client;
   final String redirectUrl;
+  final AppRole expectedRole;
   bool get hasSession => client.auth.currentSession != null;
   Stream<AuthState> get authChanges => client.auth.onAuthStateChange;
-  static const expectedRole = AppRole.systemAdministrator;
 
   Future<AccountProfile> requireAccess() async {
     final id = client.auth.currentUser?.id;
@@ -21,7 +21,7 @@ class AuthService {
         .maybeSingle();
     if (row == null) throw StateError('Account unavailable');
     final profile = AccountProfile.fromJson(row);
-    if (profile.role != expectedRole && profile.role != AppRole.employer) {
+    if (profile.role != expectedRole) {
       throw StateError('Account unavailable');
     }
     return profile;

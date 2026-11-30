@@ -12,6 +12,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 Future<void> reveal(WidgetTester t, Finder target) async {
   if (target.evaluate().isEmpty) {
+    final scroll = t.state<ScrollableState>(find.byType(Scrollable).first);
+    scroll.position.jumpTo(scroll.position.minScrollExtent);
+    await t.pump();
+  }
+  if (target.evaluate().isEmpty) {
     await t.scrollUntilVisible(
       target,
       260,
@@ -43,10 +48,66 @@ Future<void> enterDemo(
 }
 
 void main() {
+  testWidgets(
+    'Home sorts published jobs, opens the chosen listing and keeps FSL on demand',
+    (t) async {
+      final data = await DemoWorkspace().load();
+      final jobs = ['Writer', 'Teacher', 'Assistant']
+          .map(
+            (title) => JobListing(
+              title,
+              title,
+              'Company',
+              'Muntinlupa',
+              'remote',
+              'full_time',
+              '',
+              [],
+            ),
+          )
+          .toList();
+      JobListing? opened;
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DashboardScreen.authenticated(
+              data: data,
+              openTab: (_) {},
+              openResumes: () {},
+              publishedJobs: Future.value(jobs),
+              openJob: (job) => opened = job,
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel(
+          'EnableWork+ guide, Filipino Sign Language greeting: Hello.',
+        ),
+        findsNothing,
+      );
+      expect(find.text('Play FSL hello'), findsOneWidget);
+      await reveal(t, find.text('Latest jobs'));
+      expect(find.text('Writer'), findsOneWidget);
+      expect(find.text('Assistant'), findsNothing);
+      expect(find.text('Sample listing'), findsNothing);
+      await t.tap(find.byTooltip('Sort latest jobs'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Job title A–Z'));
+      await t.pumpAndSettle();
+      expect(find.text('Writer'), findsNothing);
+      await reveal(t, find.text('View job details').first);
+      await t.tap(find.text('View job details').first);
+      expect(opened?.title, 'Assistant');
+      expect(jobs.first.title, 'Writer');
+    },
+  );
+
   for (final (label, tab) in [
     ('Find jobs', 1),
     ('My applications', 2),
-    ('Accessibility settings', 4),
+    ('Display and controls', 4),
     ('See all jobs', 1),
     ('See all applications', 2),
   ]) {
@@ -125,6 +186,7 @@ void main() {
       }
 
       await show([]);
+      await reveal(t, find.text('Profile readiness'));
       expect(find.text('67% complete'), findsOneWidget);
       expect(find.text('AR'), findsOneWidget);
       await reveal(t, find.text('No sample listings available.'));
@@ -156,10 +218,10 @@ void main() {
       await enterDemo(t, width: 360, scale: 2);
       expect(find.text('Hello, Alex!'), findsOneWidget);
       for (final label in [
+        'Latest jobs',
         'Profile readiness',
         'Quick actions',
-        'Accessibility settings',
-        'Job opportunities',
+        'Manage resumes',
         'See all applications',
       ]) {
         await reveal(t, find.text(label));
@@ -210,7 +272,7 @@ void main() {
     }
 
     await capture('home');
-    await reveal(t, find.text('Job opportunities'));
+    await reveal(t, find.text('Latest jobs'));
     final featuredJob = DemoWorkspace().jobs.first;
     expect(find.text(featuredJob.title), findsOneWidget);
     expect(

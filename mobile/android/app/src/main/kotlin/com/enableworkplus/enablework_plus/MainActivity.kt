@@ -10,6 +10,8 @@ import io.flutter.plugin.common.EventChannel
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
 import android.content.Intent
@@ -21,8 +23,47 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.Locale
 
 class MainActivity : FlutterActivity() {
+    private var successPlayer: MediaPlayer? = null
+    private var successResult: MethodChannel.Result? = null
+
+    private fun finishSuccessSound() {
+        successPlayer?.release()
+        successPlayer = null
+        successResult?.success(null)
+        successResult = null
+    }
+
+    private fun playSuccessSound(result: MethodChannel.Result) {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        val effectsEnabled = android.provider.Settings.System.getInt(contentResolver,
+            android.provider.Settings.System.SOUND_EFFECTS_ENABLED, 1) != 0
+        if (!hasWindowFocus() || successPlayer != null || !effectsEnabled ||
+            audio.ringerMode != AudioManager.RINGER_MODE_NORMAL ||
+            audio.getStreamVolume(AudioManager.STREAM_SYSTEM) == 0) {
+            result.success(null)
+            return
+        }
+        successResult = result
+        try {
+            val attributes = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            successPlayer = MediaPlayer.create(this, R.raw.application_sparkle, attributes, 0)
+            val player = successPlayer
+            if (player == null) { finishSuccessSound(); return }
+            player.setOnCompletionListener { finishSuccessSound() }
+            player.setOnErrorListener { _, _, _ -> finishSuccessSound(); true }
+            player.start()
+        } catch (_: RuntimeException) {
+            finishSuccessSound()
+        }
+    }
+
     private var welcomePlayer: MediaPlayer? = null
     private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var deferredOfflineReport: Runnable? = null
     private val connectivity get() = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,6 +88,28 @@ class MainActivity : FlutterActivity() {
     private fun unsubscribe() {
         connectivityCallback?.let { connectivity.unregisterNetworkCallback(it) }
         connectivityCallback = null
+        deferredOfflineReport?.let { mainHandler.removeCallbacks(it) }
+        deferredOfflineReport = null
+    }
+
+    private fun reportConnectivity(
+        events: EventChannel.EventSink,
+        callback: ConnectivityManager.NetworkCallback,
+    ) = runOnUiThread {
+        deferredOfflineReport?.let { mainHandler.removeCallbacks(it) }
+        deferredOfflineReport = null
+        if (connectivityCallback !== callback) return@runOnUiThread
+        if (online()) {
+            events.success(true)
+            return@runOnUiThread
+        }
+        // Android can briefly report an unvalidated network while the app is
+        // returning from the background. Recheck before covering the app.
+        val retry = Runnable {
+            if (connectivityCallback === callback) events.success(online())
+        }
+        deferredOfflineReport = retry
+        mainHandler.postDelayed(retry, 800)
     }
     private var textToSpeech: TextToSpeech? = null
 
@@ -58,24 +121,31 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "enablework_plus/application_feedback")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "playSuccess") playSuccessSound(result) else result.notImplemented()
+            }
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "enablework_plus/connectivity")
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
                     unsubscribe()
                     val callback = object : ConnectivityManager.NetworkCallback() {
-                        private fun report() = runOnUiThread {
-                            if (connectivityCallback === this) events.success(online())
-                        }
+                        private fun report() = reportConnectivity(events, this)
                         override fun onAvailable(network: Network) = report()
                         override fun onLost(network: Network) = report()
                         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = report()
                     }
                     connectivityCallback = callback
                     connectivity.registerDefaultNetworkCallback(callback)
-                    events.success(online())
+                    reportConnectivity(events, callback)
                 }
                 override fun onCancel(arguments: Any?) = unsubscribe()
             })
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "enablework_plus/network_status")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "isOnline") result.success(online())
+                else result.notImplemented()
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "enablework_plus/voice_search")
             .setMethodCallHandler { call, result ->
                 if (call.method != "listen") {
@@ -87,7 +157,7 @@ class MainActivity : FlutterActivity() {
                     voiceResult = result
                     voicePrompt = call.argument<String>("prompt") ?: "Say a job title, company or city"
                     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        offerListening()
+                        beginListening()
                     } else {
                         AlertDialog.Builder(this)
                             .setTitle("Use voice input?")
@@ -108,10 +178,7 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "speak" -> {
                         val text = call.argument<String>("text").orEmpty()
-                        val accessibility = getSystemService(ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
-                        if (call.argument<Boolean>("automatic") == true && accessibility.isTouchExplorationEnabled) {
-                            result.success(null)
-                        } else if (text.isBlank()) {
+                        if (text.isBlank()) {
                             result.error("EMPTY_TEXT", "Nothing to read aloud", null)
                         } else {
                             val engine = textToSpeech
@@ -128,6 +195,39 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
+                    "speakSequence" -> {
+                        val messages = call.argument<List<String>>("messages")
+                            ?.map { it.trim() }
+                            ?.filter { it.isNotEmpty() }
+                            .orEmpty()
+                        val engine = textToSpeech
+                        if (messages.isEmpty()) {
+                            result.error("EMPTY_TEXT", "Nothing to read aloud", null)
+                        } else if (engine == null) {
+                            result.error("UNAVAILABLE", "Speech output unavailable", null)
+                        } else {
+                            val requested = call.argument<String>("language") ?: "en-PH"
+                            if (engine.setLanguage(Locale.forLanguageTag(requested)) < 0) {
+                                engine.language = Locale.getDefault()
+                            }
+                            engine.stop()
+                            var queued = true
+                            var utterance = 0
+                            for (message in messages) {
+                                for (part in message.chunked(TextToSpeech.getMaxSpeechInputLength())) {
+                                    val queueMode = if (utterance == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                                    if (engine.speak(part, queueMode, null, "enablework-sequence-$utterance") != TextToSpeech.SUCCESS) {
+                                        queued = false
+                                        break
+                                    }
+                                    utterance++
+                                }
+                                if (!queued) break
+                            }
+                            if (queued) result.success(null)
+                            else result.error("UNAVAILABLE", "Speech output unavailable", null)
+                        }
+                    }
                     "stop" -> {
                         textToSpeech?.stop()
                         result.success(null)
@@ -140,14 +240,13 @@ class MainActivity : FlutterActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != voiceRequest || voiceResult == null) return
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) offerListening()
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) beginListening()
         else finishListening(error = "Microphone permission is required for voice input")
     }
 
     private fun offerListening(retry: Boolean = false) {
         listeningDialog?.dismiss()
         val message = if (retry) "No words recognized. Tap Try again when ready." else "Tap Start speaking when ready, then say your words when the microphone is listening."
-        textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "voice-ready")
         listeningDialog = AlertDialog.Builder(this)
             .setTitle(if (retry) "Try voice input again" else "Ready for voice input")
             .setMessage(message)
@@ -251,6 +350,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         unsubscribe()
+        finishSuccessSound()
         welcomePlayer?.release()
         welcomePlayer = null
         finishListening()

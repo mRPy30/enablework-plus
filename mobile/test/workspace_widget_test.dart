@@ -78,7 +78,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Manage resumes'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Choose PDF and upload'));
+    final upload = find.text('Choose PDF and upload');
+    await tester.ensureVisible(upload);
+    await tester.pumpAndSettle();
+    await tester.tap(upload.hitTestable());
     await tester.pumpAndSettle();
     expect(repo.uploads, 0);
   });
@@ -92,9 +95,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Manage resumes'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Choose PDF and upload'));
+    final upload = find.text('Choose PDF and upload');
+    await tester.ensureVisible(upload);
+    await tester.pumpAndSettle();
+    await tester.tap(upload.hitTestable());
     await tester.pumpAndSettle();
     expect(repo.uploads, 1);
+    await tester.scrollUntilVisible(find.text('Available'), 160,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('Available'), findsOneWidget);
   });
   testWidgets('submitted resume has no remove action', (tester) async {
@@ -115,6 +123,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Manage resumes'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Used in an application'), 160,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('Used in an application'), findsOneWidget);
     expect(find.text('Remove'), findsNothing);
   });

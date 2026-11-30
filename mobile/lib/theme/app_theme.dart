@@ -23,6 +23,7 @@ abstract final class AppSpacing {
 
 abstract final class AppTypography {
   static const display = TextStyle(
+    fontFamily: 'Roboto',
     fontSize: 28,
     height: 1.15,
     fontWeight: FontWeight.w700,
@@ -50,10 +51,26 @@ abstract final class AppTheme {
           brightness: brightness,
           contrastLevel: highContrast ? 1 : 0,
         ).copyWith(
-          secondary: AppColors.crimson,
-          onSecondary: Colors.white,
+          primary: !dark && !highContrast ? AppColors.royalBlue : null,
+          onPrimary: !dark && !highContrast ? Colors.white : null,
+          primaryContainer: !dark && !highContrast ? const Color(0xffe7efff) : null,
+          onPrimaryContainer: !dark && !highContrast ? const Color(0xff102f65) : null,
+          secondary: dark ? const Color(0xffffb2b9) : highContrast ? const Color(0xff960d1c) : AppColors.crimson,
+          onSecondary: dark ? const Color(0xff36020b) : Colors.white,
+          secondaryContainer: dark ? const Color(0xff56121d) : const Color(0xffffe6e9),
+          onSecondaryContainer: dark ? const Color(0xffffe6e9) : const Color(0xff711326),
           tertiary: AppColors.sunYellow,
+          onTertiary: AppColors.ink,
+          tertiaryContainer: dark ? const Color(0xff493700) : const Color(0xfffff3c2),
+          onTertiaryContainer: dark ? const Color(0xfffff3c2) : const Color(0xff493700),
           surface: dark ? const Color(0xff111827) : Colors.white,
+          // Fields and switches need a stronger edge than cards and dividers.
+          outline: highContrast
+              ? (dark ? const Color(0xffcecece) : const Color(0xff787878))
+              : (dark ? const Color(0xffa0a0a0) : const Color(0xffcccccc)),
+          outlineVariant: highContrast
+              ? (dark ? const Color(0xffababab) : const Color(0xff909090))
+              : (dark ? const Color(0xff606060) : const Color(0xffced0d4)),
           surfaceContainerLowest: dark ? const Color(0xff0b1220) : Colors.white,
           surfaceContainerLow: dark
               ? const Color(0xff172033)
@@ -63,8 +80,35 @@ abstract final class AppTheme {
         );
     final base = ThemeData(
       useMaterial3: true,
+      fontFamily: 'Roboto',
       brightness: brightness,
       colorScheme: scheme,
+      dividerColor: scheme.outlineVariant,
+      dividerTheme: DividerThemeData(color: scheme.outlineVariant),
+      chipTheme: ChipThemeData(
+        side: WidgetStateBorderSide.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return BorderSide.none;
+          return BorderSide(color: scheme.outlineVariant);
+        }),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        side: WidgetStateBorderSide.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return BorderSide.none;
+          if (states.contains(WidgetState.disabled)) {
+            return BorderSide(color: scheme.outlineVariant, width: 2);
+          }
+          final color = states.contains(WidgetState.error) ? scheme.error
+              : states.contains(WidgetState.focused) ? scheme.primary : scheme.outline;
+          return BorderSide(color: color, width: 2);
+        }),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return scheme.outlineVariant;
+          if (states.contains(WidgetState.selected) || states.contains(WidgetState.focused)) return null;
+          return scheme.outline;
+        }),
+      ),
       scaffoldBackgroundColor: scheme.surfaceContainerLow,
       materialTapTargetSize: MaterialTapTargetSize.padded,
       visualDensity: largerControls ? const VisualDensity(horizontal: 3, vertical: 4) : VisualDensity.standard,
@@ -84,11 +128,15 @@ abstract final class AppTheme {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: scheme.outline),
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.royalBlue, width: 2),
+          borderSide: BorderSide(color: scheme.primary, width: 2),
         ),
       ),
       appBarTheme: AppBarTheme(
@@ -98,6 +146,7 @@ abstract final class AppTheme {
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
+          fontFamily: 'Roboto',
           color: scheme.onSurface,
           fontSize: 20,
           fontWeight: FontWeight.w800,
@@ -107,12 +156,12 @@ abstract final class AppTheme {
       cardTheme: CardThemeData(
         color: scheme.surface,
         surfaceTintColor: Colors.transparent,
-        elevation: dark ? 2 : 2,
-        shadowColor: dark ? Colors.black54 : Colors.black12,
+        elevation: highContrast ? 0 : 2,
+        shadowColor: scheme.shadow.withValues(alpha: .14),
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.card),
-          side: BorderSide.none,
+          side: BorderSide(color: scheme.outlineVariant),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -124,8 +173,7 @@ abstract final class AppTheme {
           ),
           backgroundColor: AppColors.royalBlue,
           foregroundColor: Colors.white,
-          elevation: 2,
-          shadowColor: Colors.black26,
+          elevation: 0,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -135,9 +183,8 @@ abstract final class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          side: BorderSide.none,
-          elevation: 1,
-          shadowColor: Colors.black12,
+          side: BorderSide(color: scheme.outlineVariant),
+          elevation: 0,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -148,13 +195,19 @@ abstract final class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: scheme.surface,
-        indicatorColor: scheme.primaryContainer,
-        labelTextStyle: WidgetStatePropertyAll(
+        indicatorColor: scheme.tertiary,
+        elevation: 2,
+        shadowColor: scheme.shadow.withValues(alpha: .12),
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+          color: states.contains(WidgetState.selected) ? scheme.onTertiary : scheme.onSurfaceVariant,
+        )),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) =>
           TextStyle(
+            color: states.contains(WidgetState.selected) ? scheme.primary : scheme.onSurfaceVariant,
             fontSize: 12,
             letterSpacing: 0,
             height: 1.2,
-            fontWeight: highContrast ? FontWeight.w700 : FontWeight.w600,
+            fontWeight: highContrast || states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
           ),
         ),
         height: 78,

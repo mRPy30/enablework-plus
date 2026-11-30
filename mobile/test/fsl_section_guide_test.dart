@@ -12,12 +12,15 @@ void main() {
     final catalog = jsonDecode(
       await rootBundle.loadString('assets/fsl/catalog.json'),
     ) as List;
+    for (final sign in catalog) {
+      for (final prefix in ['', 'guide-']) {
+        final path = 'assets/fsl/$prefix${sign["id"]}.mp4';
+        expect((await rootBundle.load(path)).lengthInBytes, greaterThan(0),
+            reason: path);
+      }
+    }
     for (final section in GuideSection.values) {
-      final sign = catalog.singleWhere((item) => item['label'] == section.sign);
-      expect(
-        (await rootBundle.load('assets/fsl/${sign["id"]}.mp4')).lengthInBytes,
-        greaterThan(0),
-      );
+      expect(catalog.where((item) => item['label'] == section.sign), hasLength(1));
       await tester.pumpWidget(
         MaterialApp(home: Scaffold(body: FslSectionGuide(section))),
       );

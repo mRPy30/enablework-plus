@@ -7,8 +7,9 @@ import '../theme/app_theme.dart';
 /// The guide signs the recorded FSL greeting. The account name is presented
 /// separately so a written name is never passed off as a person's name sign.
 class WelcomeGuide extends StatefulWidget {
-  const WelcomeGuide({this.name = '', super.key});
+  const WelcomeGuide({this.name = '', this.showInlineSigner = true, super.key});
   final String name;
+  final bool showInlineSigner;
   @override
   State<WelcomeGuide> createState() => _WelcomeGuideState();
 }
@@ -80,9 +81,14 @@ class _WelcomeGuideState extends State<WelcomeGuide> {
             ),
           ),
         ),
+        const SizedBox(height: 4),
         const Text(
           'Welcome to EnableWork+',
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(
+            color: Colors.white,
+            height: 1.35,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ],
     );
@@ -101,56 +107,74 @@ class _WelcomeGuideState extends State<WelcomeGuide> {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: AppColors.royalBlue,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(18, 20, 18, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            LayoutBuilder(
-              builder: (_, size) {
-                if (size.maxWidth < 260 ||
-                    MediaQuery.textScalerOf(context).scale(16) > 22) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            if (!widget.showInlineSigner)
+              title
+            else
+              LayoutBuilder(
+                builder: (_, size) {
+                  if (size.maxWidth < 275 ||
+                      MediaQuery.textScalerOf(context).scale(16) > 22) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        title,
+                        const SizedBox(height: 8),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 360),
+                          child: signer,
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
                     children: [
-                      title,
-                      const SizedBox(height: 8),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 240),
-                        child: signer,
+                      Expanded(flex: 5, child: title),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 7,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 225),
+                            child: signer,
+                          ),
+                        ),
                       ),
                     ],
                   );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: title),
-                    const SizedBox(width: 8),
-                    Expanded(child: signer),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 6),
+                },
+              ),
+            const SizedBox(height: 12),
+            const Divider(color: Colors.white30, height: 1),
+            const SizedBox(height: 4),
             Wrap(
               spacing: 8,
               children: [
                 TextButton.icon(
-                  style: TextButton.styleFrom(foregroundColor: Colors.white),
-                  onPressed: play,
-                  icon: const Icon(
-                    Icons.sign_language,
-                    color: AppColors.sunYellow,
+                  style: TextButton.styleFrom(
+                    backgroundColor: theme.colorScheme.secondary,
+                    foregroundColor: theme.colorScheme.onSecondary,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
                   ),
+                  onPressed: play,
+                  icon: const Icon(Icons.sign_language),
                   label: const Text('Play FSL hello'),
                 ),
                 if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                   IconButton(
                     onPressed: read,
                     tooltip: 'Read greeting aloud',
-                    icon: const Icon(Icons.volume_up, color: Colors.white),
+                    icon: const Icon(
+                      Icons.volume_up,
+                      color: AppColors.sunYellow,
+                    ),
                   ),
               ],
             ),

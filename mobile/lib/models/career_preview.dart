@@ -34,6 +34,28 @@ class JobListing {
   }
 }
 
+class CompanyListing {
+  const CompanyListing({
+    required this.id,
+    required this.name,
+    this.location = '',
+    this.description = '',
+  });
+
+  final String id, name, location, description;
+
+  factory CompanyListing.fromJson(Map<String, dynamic> row) => CompanyListing(
+    id: row['id'] as String,
+    name: (row['company_name'] as String).trim(),
+    location: [row['city'], row['province']]
+        .whereType<String>()
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .join(', '),
+    description: (row['description'] as String?)?.trim() ?? '',
+  );
+}
+
 class SeekerApplication {
   const SeekerApplication(
     this.job,

@@ -1,4 +1,7 @@
 import 'package:flutter/foundation.dart';
+
+import 'companion_message.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -141,7 +144,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
       target = widget.onBuildResume;
       label = 'Open resume builder tools';
     } else if (has(['resume', 'résumé', 'scan', 'cv'])) {
-      reply = 'Sa Manage resumes, pumili ng résumé at pindutin ang Scan para makita ang feedback. Buksan natin?';
+      reply = 'Sa Manage resumes, pumili ng PDF at pindutin ang Review this PDF. Makikita mo ang mga skill na nakasulat sa dokumento at kung paano ito mapapalinaw. Buksan natin?';
       target = widget.onScanResume;
       label = 'Open resumes';
     } else if (has([
@@ -149,12 +152,14 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
       'hanap',
       'job',
       'match',
+      'skills review',
+      'skill review',
       'fit',
       'apply',
       'aplay',
     ])) {
       reply = widget.matchingAvailable
-          ? 'Sa Jobs, pumili ng posting at pindutin ang Check job fit para ikumpara ang skills mo sa requirements. Buksan natin ang Jobs?'
+          ? 'Sa Jobs, pumili ng posting at pindutin ang Check job fit. Ikukumpara ang naka-save mong profile sa trabahong iyon. Buksan natin ang Jobs?'
           : 'Makakapag-browse ka ng openings sa Jobs. Buksan natin?';
       target = widget.onFindMatch;
       label = 'Open Jobs';
@@ -168,7 +173,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
       'basa',
       'font',
     ])) {
-      reply = 'Sa Settings, puwedeng baguhin ang laki ng text, contrast at motion. Buksan natin?';
+      reply = 'Sa Display and controls, makikita mo ang accessibility assessment, laki ng text at touch controls. Buksan natin?';
       target = widget.onAccessibility;
       label = 'Open accessibility settings';
     } else if (['no', 'hindi', 'wag', 'huwag', 'cancel'].contains(q)) {
@@ -213,19 +218,18 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         children: [
-          Text(
-            'EnableWork+ Assistant',
-            style: Theme.of(context).textTheme.titleLarge,
+          const CompanionMessage(
+            title: 'EnableWork+ Assistant',
+            message: 'Ask about jobs, resumes or accessibility in Filipino or English.',
           ),
-          const Text(
-            'Ask about jobs, resumes or accessibility in Filipino or English.',
-          ),
+          const SizedBox(height: 16),
           if (android)
             FilledButton.icon(
               onPressed: listening ? null : listen,
               icon: const Icon(Icons.mic),
               label: const Text('Talk to Assistant'),
             ),
+          const SizedBox(height: 8),
           TextField(
             controller: input,
             textInputAction: TextInputAction.send,
@@ -241,8 +245,33 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
           ),
           if (notice != null) Semantics(liveRegion: true, child: Text(notice!)),
           if (turns.isNotEmpty) ...[
-            Text(turns.last.$1, style: Theme.of(context).textTheme.labelLarge),
-            Semantics(liveRegion: true, child: Text(turns.last.$2)),
+            const SizedBox(height: 16),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Text(
+                    turns.last.$1,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Semantics(liveRegion: true, child: Text(turns.last.$2)),
+              ),
+            ),
             if (next != null)
               OutlinedButton(onPressed: next, child: Text(action!)),
             if (turns.length > 1)
@@ -254,17 +283,18 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
                 ],
               ),
           ],
+          const SizedBox(height: 12),
           _ActionTile(
             icon: Icons.document_scanner_outlined,
-            title: 'Scan my resume',
-            subtitle: 'Review skills, structure, and accessibility notes',
+            title: 'Review my resume PDF',
+            subtitle: 'Choose an uploaded PDF for feedback on its content and readability.',
             onTap: widget.onScanResume,
           ),
           _ActionTile(
             icon: Icons.work_outline,
-            title: 'Find my job fit',
+            title: 'Check my fit for a job',
             subtitle: widget.matchingAvailable
-                ? 'Compare a job with your profile and resume'
+                ? 'Choose a posting to compare its requirements with your saved profile.'
                 : 'Available after the matching service is connected',
             onTap: widget.onFindMatch,
             enabled: widget.matchingAvailable,
@@ -308,13 +338,24 @@ class _ActionTile extends StatelessWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(vertical: 4),
-    enabled: enabled,
-    leading: Icon(icon),
-    title: Text(title),
-    subtitle: Text(subtitle),
-    trailing: const Icon(Icons.chevron_right),
-    onTap: enabled ? onTap : null,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: ListTile(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      tileColor: Theme.of(context).colorScheme.surfaceContainerLow,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      enabled: enabled,
+      leading: ExcludeSemantics(
+        child: CircleAvatar(
+          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+          foregroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
+          child: Icon(icon, size: 21),
+        ),
+      ),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: enabled ? onTap : null,
+    ),
   );
 }

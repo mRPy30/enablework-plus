@@ -1,3 +1,5 @@
+import '../widgets/touch_haptics.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
@@ -20,7 +22,7 @@ enum GuideSection {
   home(
     "Home",
     "Pindutin ang Search jobs para maghanap ng trabaho.",
-    "Sa Quick actions, mapupuntahan mo ang résumé, applications at accessibility settings.",
+    "Sa Quick actions, mapupuntahan mo ang résumé at applications. Sa Display and controls mo makikita ang accessibility assessment.",
     "Hello",
   ),
   jobs(
@@ -74,7 +76,7 @@ enum GuideSection {
   resumes(
     "Manage resumes",
     "Piliin ang Choose PDF and upload para magdagdag ng résumé.",
-    "Kapag ready na ang file, piliin ang Make current o Scan this resume.",
+    "Kapag ready na ang PDF, piliin ang Make current o Review this PDF.",
     "Correct",
   ),
   builder(
@@ -119,46 +121,57 @@ class FslSectionGuide extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Align(
     alignment: AlignmentDirectional.centerStart,
-    child: TextButton.icon(
-      icon: const Icon(Icons.sign_language_outlined),
-      label: const Text('FSL guide'),
-      onPressed: () => showDialog<void>(
-        context: context,
-        builder: (dialog) => AlertDialog(
-          scrollable: true,
-          title: Text('FSL guide · ${section.title}'),
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (section == GuideSection.home || section == GuideSection.jobs)
-                _SectionSigning(
-                  asset: 'assets/guide/${section.name}-instructions.mp4',
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: TextButton.icon(
+        style: TextButton.styleFrom(
+          foregroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
+          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        ),
+        icon: const Icon(Icons.sign_language_outlined),
+        label: const Text('FSL guide'),
+        onPressed: () => showDialog<void>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            scrollable: true,
+            title: Text('FSL guide · ${section.title}'),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (section == GuideSection.home ||
+                    section == GuideSection.jobs)
+                  _SectionSigning(
+                    asset: 'assets/guide/${section.name}-instructions.mp4',
+                  ),
+                Text('1. ${section.firstStep}'),
+                const SizedBox(height: 12),
+                Text('2. ${section.nextStep}'),
+                const SizedBox(height: 20),
+                Text(
+                  'Kaugnay na FSL sign',
+                  style: Theme.of(dialog).textTheme.titleSmall,
                 ),
-              Text('1. ${section.firstStep}'),
-              const SizedBox(height: 12),
-              Text('2. ${section.nextStep}'),
-              const SizedBox(height: 20),
-              Text(
-                'Kaugnay na FSL sign',
-                style: Theme.of(dialog).textTheme.titleSmall,
-              ),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.play_circle_outline),
-                label: Text(section.sign),
-                onPressed: () => Navigator.of(dialog).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => SignLibrary(lessonLabel: section.sign),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.play_circle_outline),
+                  label: Text(section.sign),
+                  onPressed: () => Navigator.of(dialog).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => TouchSection.settings.region(
+                        SignLibrary(lessonLabel: section.sign),
+                      ),
+                    ),
                   ),
                 ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('Close'),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: const Text('Close'),
-            ),
-          ],
         ),
       ),
     ),

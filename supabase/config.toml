@@ -82,5 +82,10 @@ entrypoint = "./functions/job-match/index.ts"
 enabled = true
 verify_jwt = true
 entrypoint = "./functions/provision-account/index.ts"
+[functions.deliver-android-notifications]
+enabled = true
+# Cron authenticates with PUSH_DISPATCH_SECRET, checked before database or FCM access.
+verify_jwt = false
+entrypoint = "./functions/deliver-android-notifications/index.ts"
 [analytics]
 enabled = false

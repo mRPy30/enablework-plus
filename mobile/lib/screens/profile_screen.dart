@@ -143,7 +143,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     : () => _dictate(key),
               )
             : null,
-        border: const OutlineInputBorder(),
         helperText: key == 'accommodation_needs'
             ? 'Share work adjustments you want to discuss. Medical details are not needed.'
             : null,
@@ -284,6 +283,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         const SizedBox(height: 12),
         SectionCard(
           title: 'Profile photo',
+          icon: Icons.account_circle_outlined,
           children: [
             Center(
               child: CircleAvatar(
@@ -310,6 +310,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         SectionCard(
           title: 'Personal details',
+          icon: Icons.badge_outlined,
           children: [
             _field('full_name'),
             _field('phone'),
@@ -319,6 +320,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         SectionCard(
           title: 'Professional profile',
+          icon: Icons.work_outline_rounded,
           children: [
             _field('headline'),
             _field('summary', lines: 3),
@@ -352,6 +354,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Text('Save profile'),
           ),
         ),
+        const SizedBox(height: 8),
         TextButton(
           onPressed: widget.controller.busy ? null : _reload,
           child: const Text('Reload profile'),

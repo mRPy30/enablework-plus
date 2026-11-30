@@ -26,6 +26,6 @@ void main() {
     await tester.tap(find.text('Companies'));
     await tester.pumpAndSettle();
     expect(find.text('No company records loaded'), findsOneWidget);
-    expect(find.textContaining('do not have accounts'), findsOneWidget);
+    expect(find.textContaining('provision employer logins'), findsOneWidget);
   });
 }

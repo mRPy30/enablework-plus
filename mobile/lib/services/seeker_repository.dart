@@ -83,6 +83,7 @@ class SupabaseSeekerRepository
         SeekerRepository,
         ResumeBackend,
         CareerRepository,
+        CompanyDirectoryRepository,
         CandidateSupportRepository,
         ResumeScanRepository,
         JobMatchRepository,
@@ -158,17 +159,39 @@ class SupabaseSeekerRepository
   }
 
   @override
-  Future<List<JobListing>> loadJobs() => _run(() async {
+  Future<List<CompanyListing>> loadCompanies() => _run(() async {
+    final companies = <CompanyListing>[];
+    for (var offset = 0; ; offset += 100) {
+      await _guard();
+      final rows = await _client.from('employers')
+          .select('id,company_name,city,province,description')
+          .eq('is_active', true)
+          .order('company_name').order('id').range(offset, offset + 99);
+      companies.addAll(rows.map(CompanyListing.fromJson));
+      if (rows.length < 100) return companies;
+    }
+  });
+
+  @override
+  Future<List<JobListing>> loadJobs() => _loadPublishedJobs();
+
+  @override
+  Future<List<JobListing>> loadCompanyJobs(String companyId) =>
+      _loadPublishedJobs(companyId: companyId);
+
+  Future<List<JobListing>> _loadPublishedJobs({String? companyId}) => _run(() async {
     final result = <JobListing>[];
     final now = DateTime.now().toUtc().toIso8601String();
     for (var offset = 0; ; offset += 100) {
       await _guard();
-      final rows = await _client
+      var query = _client
           .from('jobs')
           .select(_jobFields)
           .eq('status', 'published')
           .eq('employers.is_active', true)
-          .or('application_deadline.is.null,application_deadline.gt.$now')
+          .or('application_deadline.is.null,application_deadline.gt.$now');
+      if (companyId != null) query = query.eq('employer_id', companyId);
+      final rows = await query
           .order('published_at', ascending: false)
           .order('id')
           .range(offset, offset + 99);
@@ -222,16 +245,17 @@ class SupabaseSeekerRepository
   });
 
   @override
-  Future<SeekerApplication> submitApplication(
+  Future<SubmissionReceipt> submitApplication(
     String jobId,
     String resumeId,
   ) async {
     // Reconcile first, including after a previous timeout. Never retry a POST blindly.
     final existing = await findApplication(jobId);
-    if (existing != null) return existing;
+    if (existing != null) return (application: existing, newlySubmitted: false);
+    String? insertedId;
     await _guard();
     try {
-      await _client.rpc(
+      insertedId = await _client.rpc<String>(
         'submit_application',
         params: {'p_job_id': jobId, 'p_resume_id': resumeId},
       );
@@ -256,7 +280,7 @@ class SupabaseSeekerRepository
     }
     try {
       final result = await findApplication(jobId);
-      if (result != null) return result;
+      if (result != null) return (application: result, newlySubmitted: insertedId != null && result.id == insertedId);
     } on WorkspaceFailure catch (e) {
       if (e.accessLost) rethrow;
     }
@@ -628,8 +652,9 @@ class SupabaseSeekerRepository
         body: {'resume_id': resumeId},
       );
       final body = response.data;
-      if (response.status != 200)
+      if (response.status != 200) {
         throw scanRequestFailure(response.status, body);
+      }
       if (body is! Map ||
           body['status'] != 'completed' ||
           body['result'] is! Map) {

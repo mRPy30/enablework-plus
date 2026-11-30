@@ -1,3 +1,4 @@
+import '../widgets/touch_haptics.dart';
 import 'fsl_section_guide.dart';
 
 import 'package:flutter/foundation.dart';
@@ -17,9 +18,11 @@ class AccessibilityScreen extends StatefulWidget {
     required this.controller,
     this.onboarding = false,
     this.active = true,
+    this.deviceControls,
     super.key,
   });
   final SeekerController controller;
+  final Widget? deviceControls;
   final bool onboarding, active;
   @override
   State<AccessibilityScreen> createState() => _AccessibilityScreenState();
@@ -55,7 +58,9 @@ class SignLanguageSupportScreen extends StatelessWidget {
     Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => SignLibrary(greetings: greetings, practice: practice),
+        builder: (_) => TouchSection.settings.region(
+          SignLibrary(greetings: greetings, practice: practice),
+        ),
       ),
     );
   }
@@ -68,6 +73,7 @@ class SignLanguageSupportScreen extends StatelessWidget {
       const FslSectionGuide(GuideSection.signs),
       SectionCard(
         title: 'Filipino Sign Language',
+        itemSpacing: 12,
         children: [
           ListTile(
             leading: const Icon(Icons.play_circle_outline),
@@ -88,6 +94,7 @@ class SignLanguageSupportScreen extends StatelessWidget {
       ),
       SectionCard(
         title: 'Communication phrases',
+        itemSpacing: 12,
         children: [
           for (final (label, phrase) in _phrases)
             ListTile(
@@ -279,6 +286,7 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
                 _voiceFirst = v;
               }),
       ),
+    const SizedBox(height: 12),
     const Text(
       'Adjust your reading and motion preferences. Android’s accessibility settings are also respected.',
     ),
@@ -324,6 +332,7 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
               _contrast = value;
             }),
     ),
+    const SizedBox(height: 12),
     SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('Reduce motion'),
@@ -339,6 +348,7 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
   ];
   Widget _assessment() => SectionCard(
     title: 'Accessibility assessment',
+    icon: Icons.accessibility_new_rounded,
     children: [
       const Text(
         'Choose any needs you want to share. You can choose more than one, or none. You can change these later in Settings.',
@@ -347,9 +357,10 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
       const Text(
         'These choices stay private. Choosing a need does not turn on any features.',
       ),
+      const SizedBox(height: 12),
       for (final need in _needs.entries)
         Card(
-          margin: const EdgeInsets.only(bottom: 8),
+          margin: const EdgeInsets.only(bottom: 12),
           color: _selectedNeeds.contains(need.key)
               ? Theme.of(context).colorScheme.primaryContainer
               : Theme.of(context).colorScheme.surface,
@@ -378,6 +389,7 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
         onPressed: _disabled ? null : () => _go(1),
         child: const Text('Next'),
       ),
+      const SizedBox(height: 8),
       TextButton(
         onPressed: _disabled
             ? null
@@ -388,6 +400,7 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
   );
   Widget _features() => SectionCard(
     title: 'Accessibility features',
+    icon: Icons.tune_rounded,
     children: [
       if (!kIsWeb &&
           defaultTargetPlatform == TargetPlatform.android &&
@@ -407,6 +420,7 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
         onPressed: _disabled ? null : () => _go(2),
         child: const Text('Next'),
       ),
+      const SizedBox(height: 8),
       TextButton(
         onPressed: _disabled ? null : () => _go(0),
         child: const Text('Back'),
@@ -468,6 +482,7 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
         onPressed: _disabled ? null : _confirm,
         child: Text(_saving ? 'Saving preferences' : 'Confirm and save'),
       ),
+      const SizedBox(height: 8),
       TextButton(
         onPressed: _disabled ? null : () => _go(1),
         child: const Text('Back'),
@@ -475,7 +490,8 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
     ],
   );
   Widget _settings() => SectionCard(
-    title: 'Accessibility',
+    title: 'Account accessibility',
+    icon: Icons.tune_rounded,
     children: [
       const Text('Changes stay in this draft until you review and confirm.'),
       const SizedBox(height: 12),
@@ -484,10 +500,12 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
             ? 'Accessibility needs: None selected'
             : 'Accessibility needs: ${_needs.entries.where((e) => _selectedNeeds.contains(e.key)).map((e) => e.value.$1).join(', ')}',
       ),
-      TextButton(
+      FilledButton.tonalIcon(
         onPressed: _disabled ? null : () => _go(0),
-        child: const Text('Edit accessibility needs'),
+        icon: const Icon(Icons.accessibility_new),
+        label: const Text('Accessibility assessment'),
       ),
+      const SizedBox(height: 12),
       ..._featureControls(),
       ..._savedAdditionalChoices(),
       const SizedBox(height: 20),
@@ -518,13 +536,11 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
           controller: _scroll,
           padding: const EdgeInsets.fromLTRB(16, 16, 24, 24),
           children: [
-            if (widget.onboarding || _step >= 0)
-              CareerHeading(
-                widget.onboarding
-                    ? 'Personalise your experience'
-                    : 'Accessibility settings',
+            if (widget.onboarding)
+              const CareerHeading(
+                'Personalise your experience',
+                icon: Icons.tune_rounded,
               ),
-            const FslSectionGuide(GuideSection.settings),
             if (_step >= 0) ...[
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -548,7 +564,30 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+              ExcludeSemantics(
+                child: LinearProgressIndicator(
+                  value: (_step + 1) / 3,
+                  minHeight: 4,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(height: 16),
             ],
+            const FslSectionGuide(GuideSection.settings),
+            if (widget.deviceControls != null &&
+                (_step < 0 || (widget.onboarding && _step == 0)))
+              Card(
+                margin: const EdgeInsets.only(bottom: 16),
+                child: ExpansionTile(
+                  leading: const Icon(Icons.phonelink_setup),
+                  title: const Text('On this device'),
+                  subtitle: const Text(
+                    'Display, touch and sign-in controls. Changes apply immediately on this phone.',
+                  ),
+                  childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  children: [widget.deviceControls!],
+                ),
+              ),
             if (_message != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),

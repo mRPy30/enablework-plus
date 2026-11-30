@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:enablework_plus/main.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -24,4 +23,21 @@ void main() {
       expect(find.text('No Internet Connection'), findsNothing);
     },
   );
+
+  testWidgets('Try again rechecks the Android connection state', (
+    tester,
+  ) async {
+    final network = StreamController<bool>();
+    addTearDown(network.close);
+    await tester.pumpWidget(
+      MainApp(connectivity: network.stream, connectionCheck: () async => true),
+    );
+    network.add(false);
+    await tester.pumpAndSettle();
+    expect(find.text('No Internet Connection'), findsOneWidget);
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('No Internet Connection'), findsNothing);
+  });
 }

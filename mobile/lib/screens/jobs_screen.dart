@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../widgets/voice_guidance.dart';
+import '../widgets/data_refresh.dart';
 import '../widgets/account_gesture_guide.dart';
 import 'fsl_section_guide.dart';
 
@@ -13,14 +14,25 @@ import '../models/seeker_workspace.dart';
 import '../widgets/workspace_widgets.dart';
 
 class JobsScreen extends StatefulWidget {
-  const JobsScreen({required this.preview, required this.onOpen, super.key})
-    : startWithVoice = false,
-      focusSearch = false,
-      loadJobs = null,
-      onAccessLost = null;
+  const JobsScreen({
+    required this.preview,
+    required this.onOpen,
+    this.onBrowseCompanies,
+    super.key,
+  }) : startWithVoice = false,
+       company = null,
+       focusSearch = false,
+       catalog = null,
+       refreshCatalog = null,
+       loadJobs = null,
+       onAccessLost = null;
   const JobsScreen.authenticated({
+    this.company,
+    this.onBrowseCompanies,
     this.startWithVoice = false,
     this.focusSearch = false,
+    this.catalog,
+    this.refreshCatalog,
     required this.loadJobs,
     required this.onOpen,
     required this.onAccessLost,
@@ -28,6 +40,10 @@ class JobsScreen extends StatefulWidget {
   }) : preview = null;
   final bool startWithVoice, focusSearch;
   final CareerPreview? preview;
+  final CompanyListing? company;
+  final VoidCallback? onBrowseCompanies;
+  final Future<List<JobListing>>? catalog;
+  final Future<List<JobListing>> Function()? refreshCatalog;
   final Future<List<JobListing>> Function()? loadJobs;
   final VoidCallback? onAccessLost;
   final ValueChanged<JobListing> onOpen;
@@ -119,10 +135,36 @@ class _JobsScreenState extends State<JobsScreen> {
   String? _work;
   String? _city;
   bool _showFilters = false;
-  late Future<List<JobListing>> _request = _load();
+  Future<List<JobListing>>? _pendingJobs;
+  Future<List<JobListing>> get _request => _pendingJobs ??= _load();
+  @override
+  void didUpdateWidget(JobsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.catalog != oldWidget.catalog ||
+        widget.company?.id != oldWidget.company?.id) {
+      _pendingJobs = null;
+    }
+  }
+
+  Future<String> _refresh() async {
+    late Future<List<JobListing>> request;
+    if (widget.refreshCatalog case final refresh?) {
+      request = refresh();
+    } else {
+      setState(() {
+        request = _pendingJobs = _load();
+      });
+    }
+    final count = (await request).length;
+    return count == 0
+        ? 'No job listings are currently available.'
+        : 'Job listings updated. $count available.';
+  }
+
   Future<List<JobListing>> _load() async {
     try {
-      return await (widget.loadJobs?.call() ??
+      return await (widget.catalog ??
+          widget.loadJobs?.call() ??
           Future.value(widget.preview!.jobs));
     } on WorkspaceFailure catch (e) {
       if (e.accessLost && mounted) widget.onAccessLost?.call();
@@ -139,36 +181,84 @@ class _JobsScreenState extends State<JobsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<JobListing>>(
-    future: _request,
-    builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) {
-        return const Center(child: BusyIndicator(label: 'Loading jobs'));
-      }
-      if (snapshot.hasError) {
-        return JobGuideList(
-          enabled: VoiceScope.of(context),
-          page: 'Jobs unavailable',
-          padding: const EdgeInsets.all(16),
-          children: [
-            const CareerHeading('Find a job'),
-            const FslSectionGuide(GuideSection.jobs),
-            SectionCard(
-              title: 'Jobs could not be loaded',
-              children: [
-                const Text('Check your connection and try again.'),
-                TextButton(
-                  onPressed: () => setState(() => _request = _load()),
-                  child: const Text('Try again'),
-                ),
-              ],
+  Widget build(BuildContext context) {
+    final list = FutureBuilder<List<JobListing>>(
+      future: _request,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: BusyIndicator(label: 'Loading jobs'));
+        }
+        if (snapshot.hasError) {
+          return JobGuideList(
+            enabled: VoiceScope.of(context),
+            page: 'Jobs unavailable',
+            padding: const EdgeInsets.all(16),
+            children: [
+              ..._heading(),
+              SectionCard(
+                title: 'Jobs could not be loaded',
+                children: [
+                  const Text('Check your connection and try again.'),
+                  TextButton(
+                    onPressed: () async {
+                      try {
+                        await _refresh();
+                      } catch (_) {}
+                    },
+                    child: const Text('Try again'),
+                  ),
+                ],
+              ),
+            ],
+          );
+        }
+        return _content(context, snapshot.requireData);
+      },
+    );
+
+    return widget.loadJobs == null
+        ? list
+        : DataRefresh(
+            label: 'Jobs',
+            showRefreshButton: false,
+            reload: _refresh,
+            child: list,
+          );
+  }
+
+  List<Widget> _heading() {
+    final company = widget.company;
+    if (company == null) {
+      return [
+        const CareerHeading('Find a job', icon: Icons.search_rounded),
+        if (widget.onBrowseCompanies != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: widget.onBrowseCompanies,
+              icon: const Icon(Icons.apartment_rounded),
+              label: const Text('Browse companies'),
             ),
-          ],
-        );
-      }
-      return _content(context, snapshot.requireData);
-    },
-  );
+          ),
+        const FslSectionGuide(GuideSection.jobs),
+      ];
+    }
+    return [
+      CareerHeading(company.name, icon: Icons.apartment_rounded),
+      if (company.location.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(company.location),
+        ),
+      if (company.description.isNotEmpty)
+        SectionCard(
+          title: 'About the company',
+          children: [Text(company.description)],
+        ),
+      const CareerHeading('Open jobs', icon: Icons.work_outline_rounded),
+      const FslSectionGuide(GuideSection.jobs),
+    ];
+  }
 
   Widget _content(BuildContext context, List<JobListing> jobs) {
     final matches = _matching(jobs);
@@ -181,23 +271,13 @@ class _JobsScreenState extends State<JobsScreen> {
           ..sort();
     return JobGuideList(
       enabled: VoiceScope.of(context),
-      page: 'Jobs',
+      page: widget.company?.name ?? 'Jobs',
       padding: const EdgeInsets.all(16),
       children: [
-        const CareerHeading('Find a job'),
-        const FslSectionGuide(GuideSection.jobs),
-        if (widget.loadJobs != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => setState(() => _request = _load()),
-              icon: const Icon(Icons.refresh),
-              label: const Text('Refresh jobs'),
-            ),
-          ),
+        ..._heading(),
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(8),
             child: TextField(
               focusNode: _searchFocus,
               autofocus: widget.focusSearch,
@@ -223,6 +303,7 @@ class _JobsScreenState extends State<JobsScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 12),
         if (matches.isEmpty)
           Semantics(
             liveRegion: true,
@@ -231,17 +312,20 @@ class _JobsScreenState extends State<JobsScreen> {
               children: [
                 Text(
                   jobs.isEmpty
-                      ? 'Published opportunities will appear here when available.'
+                      ? widget.company != null
+                            ? 'This company has no open jobs right now.'
+                            : 'Published opportunities will appear here when available.'
                       : 'Try a different search, city, or work arrangement.',
                 ),
-                TextButton(
-                  onPressed: () => setState(() {
-                    _search.clear();
-                    _work = null;
-                    _city = null;
-                  }),
-                  child: const Text('Clear search and filters'),
-                ),
+                if (jobs.isNotEmpty)
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _search.clear();
+                      _work = null;
+                      _city = null;
+                    }),
+                    child: const Text('Clear search and filters'),
+                  ),
               ],
             ),
           ),
@@ -265,6 +349,7 @@ class _JobsScreenState extends State<JobsScreen> {
               const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final option in [
                     const MapEntry<String?, String>(null, 'All'),
@@ -286,6 +371,7 @@ class _JobsScreenState extends State<JobsScreen> {
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 8,
                   children: [
                     for (final city in [null, ...cities])
                       ChoiceChip(
@@ -315,15 +401,14 @@ class _JobsScreenState extends State<JobsScreen> {
           for (final job in matches)
             SectionCard(
               title: job.title,
+              icon: Icons.business_center_outlined,
               children: [
                 Text(
                   job.company,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  '${job.city} · ${workArrangementLabels[job.arrangement]} · ${jobTypeLabels[job.employment]}',
-                ),
+                _JobFacts(job),
                 const Divider(height: 28),
                 Text(
                   job.accessibility.firstOrNull ??
@@ -360,6 +445,43 @@ class _JobsScreenState extends State<JobsScreen> {
       .toList(growable: false);
 }
 
+class _JobFacts extends StatelessWidget {
+  const _JobFacts(this.job);
+  final JobListing job;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final facts = [
+      job.city,
+      workArrangementLabels[job.arrangement] ?? job.arrangement,
+      jobTypeLabels[job.employment] ?? job.employment,
+    ].where((value) => value.trim().isNotEmpty).join(' · ');
+    if (facts.isEmpty) return const SizedBox.shrink();
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: Icon(
+            Icons.place_outlined,
+            size: 18,
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            facts,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class JobDetails extends StatelessWidget {
   const JobDetails({
     required this.job,
@@ -378,7 +500,7 @@ class JobDetails extends StatelessWidget {
     page: job.id,
     padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
     children: [
-      CareerHeading(job.title),
+      CareerHeading(job.title, icon: Icons.work_outline_rounded),
       if (androidVoice)
         VoiceActions(
           'Read job details aloud',
@@ -401,11 +523,14 @@ class JobDetails extends StatelessWidget {
         ),
       const FslSectionGuide(GuideSection.job),
       Text(job.company, style: Theme.of(context).textTheme.titleLarge),
-      Text(
-        '${job.city} · ${workArrangementLabels[job.arrangement]} · ${jobTypeLabels[job.employment]}',
-      ),
+      const SizedBox(height: 10),
+      _JobFacts(job),
       const SizedBox(height: 24),
-      SectionCard(title: 'About the role', children: [Text(job.description)]),
+      SectionCard(
+        title: 'About the role',
+        icon: Icons.subject_rounded,
+        children: [Text(job.description)],
+      ),
       if (job.qualifications.isNotEmpty)
         SectionCard(
           title: 'Qualifications',
@@ -441,6 +566,7 @@ class JobDetails extends StatelessWidget {
           icon: const Icon(Icons.auto_awesome_outlined),
           label: const Text('Check job fit'),
         ),
+      if (onMatch != null) const SizedBox(height: 10),
       FilledButton(
         onPressed: applied || !job.acceptingApplications
             ? null

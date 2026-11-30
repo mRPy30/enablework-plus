@@ -17,11 +17,14 @@ class RecruitmentWorkspace extends StatefulWidget {
 
 class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
   SupabaseClient get client => widget.client;
-  late var data = load();
+  Future<List<List<Record>>>? data;
   bool busy = false;
   String message = '';
+  String query = '';
+  String status = 'All';
+  bool oldestFirst = false;
 
-  Future<List<List<Record>>> load() => Future.wait([
+  Future<List<List<Record>>> load() async => Future.wait([
     client
         .from('employers')
         .select('id,company_name')
@@ -30,7 +33,7 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
     client
         .from('jobs')
         .select(
-          'id,title,description,qualifications,employment_type,work_arrangement,city,accessibility_details,status,employer_id,employers(company_name)',
+          'id,title,description,qualifications,required_skills,employment_type,work_arrangement,city,accessibility_details,status,employer_id,employers(company_name)',
         )
         .order('created_at', ascending: false),
     client
@@ -38,6 +41,12 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
         .select()
         .order('created_at', ascending: false),
   ]);
+
+  void refresh() {
+    setState(() {
+      data = null;
+    });
+  }
 
   Future<void> perform(Future<String?> Function() action) async {
     if (busy) return;
@@ -50,7 +59,7 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
       if (mounted && result != null) {
         setState(() {
           message = result;
-          data = load();
+          data = null;
         });
       }
     } on FunctionException catch (e) {
@@ -78,37 +87,70 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
     String title,
     List<Widget> Function(StateSetter) fields,
     String confirm,
-  ) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, update) => AlertDialog(
-            title: Text(title),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: fields(update),
+  ) async {
+    final form = GlobalKey<FormState>();
+    return await showDialog<bool>(
+          context: context,
+          builder: (ctx) => StatefulBuilder(
+            builder: (ctx, update) => AlertDialog(
+              title: Text(title),
+              content: SingleChildScrollView(
+                child: Form(
+                  key: form,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 12,
+                    children: fields(update),
+                  ),
+                ),
               ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    if (form.currentState!.validate()) Navigator.pop(ctx, true);
+                  },
+                  child: Text(confirm),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(confirm),
-              ),
-            ],
           ),
-        ),
-      ) ??
-      false;
+        ) ??
+        false;
+  }
 
   Widget field(String label, Record values, String key, {int lines = 1}) =>
       TextFormField(
         initialValue: values[key]?.toString() ?? '',
         maxLines: lines,
+        validator: (input) {
+          final text = input?.trim() ?? '';
+          if (const {
+                'full_name',
+                'email',
+                'title',
+                'description',
+                'qualifications',
+              }.contains(key) &&
+              text.isEmpty) {
+            return 'Enter ${label.toLowerCase()}.';
+          }
+          if (key == 'email' &&
+              !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(text)) {
+            return 'Enter a valid email address.';
+          }
+          if (key == 'name' && text.length < 2) {
+            return 'Enter at least two characters.';
+          }
+          if (key == 'skill_input' &&
+              text.split(',').where((s) => s.trim().isNotEmpty).length > 100) {
+            return 'Enter up to 100 skills.';
+          }
+          return null;
+        },
         decoration: InputDecoration(labelText: label),
         onChanged: (v) => values[key] = v.trim(),
       );
@@ -121,6 +163,8 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
   ) => DropdownButtonFormField<String>(
     initialValue: selected,
     isExpanded: true,
+    validator: (value) =>
+        value == null ? 'Select ${label.toLowerCase()}.' : null,
     decoration: InputDecoration(labelText: label),
     items: options.entries
         .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
@@ -134,46 +178,22 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
     for (final c in companies) c['id'] as String: c['company_name'] as String,
   };
 
-  Future<String?> provision(List<Record> companies) async {
-    final values = <String, dynamic>{'role': 'job_seeker'};
-    final ok = await dialog(
-      'Create account',
-      (update) => [
-        field('Full name', values, 'full_name'),
-        field('Email', values, 'email'),
-        choice('Account type', values['role'], {
-          'job_seeker': 'PWD job seeker',
-          'employer': 'Employer',
-        }, (v) => update(() => values['role'] = v)),
-        if (values['role'] == 'employer')
-          choice(
-            'Company',
-            values['company_id'],
-            companyOptions(companies),
-            (v) => update(() => values['company_id'] = v),
-          ),
-      ],
-      'Create account',
-    );
-    if (!ok) return null;
-    final response = await client.functions.invoke(
-      'provision-account',
-      body: values,
-    );
-    return response.data['message'] as String;
-  }
-
   Future<String?> edit(List<Record> companies, [Record? job]) async {
     final values = <String, dynamic>{
       'employment_type': 'full_time',
       'work_arrangement': 'onsite',
       if (companies.length == 1) 'employer_id': companies.first['id'],
       ...?job,
+      'skill_input': (job?['required_skills'] as List? ?? const []).join(', '),
     };
     final ok = await dialog(
       job == null ? 'New posting' : 'Edit posting',
       (update) => [
-        if (job == null)
+        // The employer query is already RLS-scoped to its own company.  Do not
+        // offer a company picker in that portal, which prevents an accidental
+        // cross-company selection in the UI even if more company rows become
+        // visible later.
+        if (job == null && widget.administrator)
           choice(
             'Company',
             values['employer_id'],
@@ -183,6 +203,7 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
         field('Job title', values, 'title'),
         field('Description', values, 'description', lines: 3),
         field('Qualifications', values, 'qualifications', lines: 2),
+        field('Required skills (separate with commas)', values, 'skill_input'),
         field('City', values, 'city'),
         field(
           'Accessibility and accommodations',
@@ -205,17 +226,13 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
       'Save',
     );
     if (!ok) return null;
-    for (final key in [
-      'employer_id',
-      'title',
-      'description',
-      'qualifications',
-    ]) {
-      if ((values[key]?.toString() ?? '').isEmpty) {
-        return 'Company, title, description and qualifications are required.';
-      }
-    }
-    final fields = {
+    final fields = <String, dynamic>{
+      'required_skills': (values['skill_input'] as String)
+          .split(',')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toSet()
+          .toList(),
       for (final k in [
         'title',
         'description',
@@ -228,6 +245,11 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
         k: values[k],
     };
     if (job == null) {
+      if (values['employer_id'] == null) {
+        throw StateError(
+          'No active company is linked to this employer account.',
+        );
+      }
       await client.from('jobs').insert({
         ...fields,
         'employer_id': values['employer_id'],
@@ -243,7 +265,14 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
     return 'Posting saved.';
   }
 
-  Future<String?> invite(Record job) async {
+  Future<String> sendRandomInvitations() async {
+    final sent = await client.rpc('send_random_job_invitations') as int;
+    return sent == 0
+        ? 'No new invitations. Each active account already has two or has no eligible companies left.'
+        : 'Sent $sent new invitations to apply.';
+  }
+
+  Future<Record?> searchEmployerCandidate(Record job) async {
     final search = <String, dynamic>{};
     if (!await dialog(
       'Find a job seeker',
@@ -252,16 +281,16 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
     )) {
       return null;
     }
-    if ((search['name']?.toString().length ?? 0) < 2) {
-      return 'Enter at least two characters.';
-    }
     final people = List<Record>.from(
       await client.rpc(
         'invitation_candidates',
         params: {'p_job': job['id'], 'p_name': search['name']},
       ),
     );
-    if (people.isEmpty) return 'No matching job seekers found.';
+    if (people.isEmpty) {
+      if (mounted) setState(() => message = 'No matching job seekers found.');
+      return null;
+    }
     if (!mounted) return null;
     final id = await showDialog<String>(
       context: context,
@@ -280,111 +309,318 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
         ],
       ),
     );
-    if (id == null) return null;
+    if (id == null || !mounted) return null;
+    return people.firstWhere((p) => p['id'] == id);
+  }
+
+  Future<String?> invite(Record job) async {
+    final person = widget.administrator
+        ? await showDialog<Record>(
+            context: context,
+            builder: (_) => _CandidatePicker(
+              load: (name) async => List<Record>.from(
+                await client.rpc(
+                  'admin_invitation_candidates',
+                  params: {'p_job': job['id'], 'p_name': name},
+                ),
+              ),
+            ),
+          )
+        : await searchEmployerCandidate(job);
+    if (person == null || !mounted) return null;
+    final id = person['id'];
+    if (!await dialog(
+      'Send job invitation?',
+      (_) => [
+        Text(
+          "Invite ${person['full_name']} to apply for ${job['title']}? They will receive this invitation in EnableWork+.",
+        ),
+      ],
+      'Send invitation',
+    )) {
+      return null;
+    }
     await client.rpc(
       'invite_to_job',
       params: {'p_job': job['id'], 'p_seeker': id},
     );
-    return 'Invitation sent.';
+    return "Invitation sent to ${person['full_name']}.";
   }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<List<Record>>>(
-    future: data,
+    future: data ??= load(),
     builder: (context, snap) {
       if (snap.connectionState != ConnectionState.done) {
         return const Center(child: CircularProgressIndicator());
       }
       if (snap.hasError) {
         return TextButton(
-          onPressed: () => setState(() => data = load()),
+          onPressed: refresh,
           child: const Text('Could not load recruitment records. Retry'),
         );
       }
       final [companies, jobs, invitations] = snap.requireData;
+      final statuses = jobs.map((j) => j['status'].toString()).toSet();
+      final selected = statuses.contains(status) ? status : 'All';
+      final matches = jobs.where((j) {
+        final searchable =
+            "${j['title']} ${j['employers']?['company_name']} ${j['id']}"
+                .toLowerCase();
+        return (selected == 'All' || selected == j['status']) &&
+            searchable.contains(query.trim().toLowerCase());
+      }).toList();
+      final visible = oldestFirst ? matches.reversed.toList() : matches;
+      final theme = Theme.of(context);
+      final metrics = {
+        'Open roles': jobs.where((j) => j['status'] == 'published').length,
+        'Total postings': jobs.length,
+        'Invitations': invitations.length,
+        'Pending invitations': invitations
+            .where((i) => i['status'] == 'pending')
+            .length,
+      };
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 16,
         children: [
-          Text(
-            'Recruitment',
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          if (message.isNotEmpty)
-            Semantics(liveRegion: true, child: Text(message)),
-          Wrap(
-            spacing: 8,
+          Row(
             children: [
-              if (widget.administrator)
-                FilledButton(
-                  onPressed: busy
-                      ? null
-                      : () => perform(() => provision(companies)),
-                  child: const Text('Create account'),
+              Expanded(
+                child: Text(
+                  'Recruitment overview',
+                  style: theme.textTheme.headlineMedium,
                 ),
-              FilledButton(
-                onPressed: busy || companies.isEmpty
-                    ? null
-                    : () => perform(() => edit(companies)),
-                child: const Text('New posting'),
               ),
-              TextButton(
-                onPressed: busy ? null : () => setState(() => data = load()),
-                child: const Text('Refresh'),
+              IconButton(
+                tooltip: 'Refresh recruitment records',
+                onPressed: busy ? null : refresh,
+                icon: const Icon(Icons.refresh),
               ),
             ],
           ),
-          for (final job in jobs)
-            Card(
-              child: ListTile(
-                title: Text(job['title']),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "${job['employers']?['company_name'] ?? ''} · ${job['status']}",
-                    ),
-                    Wrap(
-                      children: [
-                        TextButton(
-                          onPressed: busy
-                              ? null
-                              : () => perform(() => edit(companies, job)),
-                          child: const Text('Edit'),
-                        ),
-                        TextButton(
-                          onPressed: busy
-                              ? null
-                              : () => perform(() async {
-                                  await client.rpc(
-                                    'set_job_status',
-                                    params: {
-                                      'p_job_id': job['id'],
-                                      'p_status': job['status'] == 'published'
-                                          ? 'inactive'
-                                          : 'published',
-                                    },
-                                  );
-                                  return 'Posting updated.';
-                                }),
-                          child: Text(
-                            job['status'] == 'published'
-                                ? 'Close posting'
-                                : 'Publish',
+          if (message.isNotEmpty)
+            Semantics(liveRegion: true, child: Text(message)),
+          LayoutBuilder(
+            builder: (context, box) {
+              final cols = box.maxWidth >= 760
+                  ? 4
+                  : box.maxWidth >= 340
+                  ? 2
+                  : 1;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final metric in metrics.entries)
+                    SizedBox(
+                      width: (box.maxWidth - (cols - 1) * 12) / cols,
+                      child: Card.outlined(
+                        margin: EdgeInsets.zero,
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 8,
+                            children: [
+                              Text(
+                                metric.key,
+                                style: theme.textTheme.labelLarge,
+                              ),
+                              Text(
+                                metric.value.toString(),
+                                style: theme.textTheme.headlineMedium,
+                              ),
+                            ],
                           ),
                         ),
-                        if (job['status'] == 'published')
-                          TextButton(
-                            onPressed: busy
-                                ? null
-                                : () => perform(() => invite(job)),
-                            child: const Text('Invite to apply'),
-                          ),
-                      ],
+                      ),
                     ),
-                  ],
+                ],
+              );
+            },
+          ),
+          const Divider(),
+          Text('Job posts', style: theme.textTheme.titleLarge),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 270,
+                child: TextField(
+                  decoration: const InputDecoration(
+                    labelText: 'Search jobs or companies',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                  onChanged: (value) => setState(() => query = value),
                 ),
               ),
+              DropdownButton<String>(
+                value: selected,
+                items: [
+                  for (final item in ['All', ...statuses])
+                    DropdownMenuItem(
+                      value: item,
+                      child: Text(item == 'All' ? 'All statuses' : item),
+                    ),
+                ],
+                onChanged: (v) => setState(() => status = v ?? 'All'),
+              ),
+              TextButton.icon(
+                onPressed: () => setState(() => oldestFirst = !oldestFirst),
+                icon: const Icon(Icons.sort),
+                label: Text(oldestFirst ? 'Oldest first' : 'Newest first'),
+              ),
+              FilledButton.icon(
+                onPressed: busy || companies.isEmpty
+                    ? null
+                    : () => perform(() => edit(companies)),
+                icon: const Icon(Icons.add),
+                label: const Text('New posting'),
+              ),
+              if (widget.administrator)
+                Tooltip(
+                  message: 'Top up each active job seeker to two invitations from different companies they have not applied to.',
+                  child: FilledButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () => perform(sendRandomInvitations),
+                    icon: const Icon(Icons.shuffle),
+                    label: const Text('Send random invitations'),
+                  ),
+                ),
+            ],
+          ),
+          if (visible.isEmpty)
+            Text(
+              jobs.isEmpty
+                  ? 'No postings yet.'
+                  : 'No postings match your search or filter.',
             ),
+          LayoutBuilder(
+            builder: (context, box) {
+              final cols = box.maxWidth >= 940
+                  ? 3
+                  : box.maxWidth >= 610
+                  ? 2
+                  : 1;
+              return Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                children: [
+                  for (final job in visible)
+                    SizedBox(
+                      width: (box.maxWidth - (cols - 1) * 16) / cols,
+                      child: Card.outlined(
+                        margin: EdgeInsets.zero,
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 12,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      job['title'],
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                  ),
+                                  PopupMenuButton<String>(
+                                    enabled: !busy,
+                                    tooltip: 'Posting actions',
+                                    itemBuilder: (_) => [
+                                      const PopupMenuItem(
+                                        value: 'edit',
+                                        child: Text('Edit'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'status',
+                                        child: Text(
+                                          job['status'] == 'published'
+                                              ? 'Close posting'
+                                              : 'Publish',
+                                        ),
+                                      ),
+                                    ],
+                                    onSelected: (action) {
+                                      if (action == 'edit') {
+                                        perform(() => edit(companies, job));
+                                      } else {
+                                        perform(() async {
+                                          await client.rpc(
+                                            'set_job_status',
+                                            params: {
+                                              'p_job_id': job['id'],
+                                              'p_status':
+                                                  job['status'] == 'published'
+                                                  ? 'inactive'
+                                                  : 'published',
+                                            },
+                                          );
+                                          return 'Posting updated.';
+                                        });
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Chip(label: Text(job['status'])),
+                              ),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xfff6f7f9),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    spacing: 6,
+                                    children: [
+                                      Text(
+                                        job['employers']?['company_name'] ?? '',
+                                        style: theme.textTheme.titleSmall,
+                                      ),
+                                      Text(
+                                        [
+                                              job['employment_type'],
+                                              job['work_arrangement'],
+                                              job['city'],
+                                            ]
+                                            .whereType<String>()
+                                            .where((v) => v.isNotEmpty)
+                                            .map((v) => v.replaceAll('_', ' '))
+                                            .join(' · '),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (job['status'] == 'published')
+                                OutlinedButton.icon(
+                                  onPressed: busy
+                                      ? null
+                                      : () => perform(() => invite(job)),
+                                  icon: const Icon(Icons.mail_outline),
+                                  label: const Text('Invite to apply'),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+          const Divider(),
           Text('Invitations', style: Theme.of(context).textTheme.titleLarge),
           if (invitations.isEmpty) const Text('No invitations yet.'),
           for (final i in invitations)
@@ -412,5 +648,85 @@ class _RecruitmentWorkspaceState extends State<RecruitmentWorkspace> {
         ],
       );
     },
+  );
+}
+
+class _CandidatePicker extends StatefulWidget {
+  const _CandidatePicker({required this.load});
+  final Future<List<Record>> Function(String) load;
+  @override
+  State<_CandidatePicker> createState() => _CandidatePickerState();
+}
+
+class _CandidatePickerState extends State<_CandidatePicker> {
+  String query = '';
+  late Future<List<Record>> results = widget.load('');
+  void search(String value) => setState(() {
+    query = value;
+    results = widget.load(value);
+  });
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Find a job seeker'),
+    content: SizedBox(
+      width: 420,
+      height: 340,
+      child: Column(
+        children: [
+          TextField(
+            decoration: const InputDecoration(
+              labelText: 'Search by name',
+              prefixIcon: Icon(Icons.search),
+            ),
+            onChanged: search,
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: FutureBuilder<List<Record>>(
+              future: results,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(
+                    child: TextButton(
+                      onPressed: () => search(query),
+                      child: const Text('Could not load job seekers. Retry'),
+                    ),
+                  );
+                }
+                final people = snapshot.requireData;
+                if (people.isEmpty)
+                  return const Center(
+                    child: Text('No eligible job seekers found.'),
+                  );
+                return ListView.builder(
+                  itemCount: people.length,
+                  itemBuilder: (_, index) {
+                    final person = people[index];
+                    final id = person['id'] as String;
+                    return ListTile(
+                      title: Text(person['full_name']),
+                      subtitle: Text(
+                        'Account ending in ${id.substring(id.length - 8)}',
+                      ),
+                      onTap: () => Navigator.pop(context, person),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+    ],
   );
 }

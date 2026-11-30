@@ -16,7 +16,7 @@ class JobInvitations extends StatefulWidget {
 }
 
 class _JobInvitationsState extends State<JobInvitations> {
-  late var items = load();
+  Future<List<Map<String, dynamic>>>? items;
   bool busy = false;
   String message = '';
   Future<List<Map<String, dynamic>>> load() async => widget
@@ -43,7 +43,11 @@ class _JobInvitationsState extends State<JobInvitations> {
           'close_job_invitation',
           params: {'p_id': item['id'], 'p_status': 'declined'},
         );
-        if (mounted) setState(() => items = load());
+        if (mounted) {
+          setState(() {
+            items = null;
+          });
+        }
       } else {
         final job = await widget.repository.loadJob(item['job_id']);
         if (mounted) widget.onOpen(job);
@@ -68,12 +72,16 @@ class _JobInvitationsState extends State<JobInvitations> {
         style: Theme.of(context).textTheme.titleLarge,
       ),
       TextButton(
-        onPressed: busy ? null : () => setState(() => items = load()),
+        onPressed: busy
+            ? null
+            : () => setState(() {
+                items = null;
+              }),
         child: const Text('Refresh invitations'),
       ),
       if (message.isNotEmpty) Semantics(liveRegion: true, child: Text(message)),
       FutureBuilder<List<Map<String, dynamic>>>(
-        future: items,
+        future: items ??= load(),
         builder: (ctx, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const LinearProgressIndicator(
@@ -87,6 +95,7 @@ class _JobInvitationsState extends State<JobInvitations> {
             return const Text('No invitations yet.');
           }
           return Column(
+            spacing: 12,
             children: [
               for (final item in snapshot.requireData)
                 Card(
@@ -98,6 +107,8 @@ class _JobInvitationsState extends State<JobInvitations> {
                         Text("${item['company_name']} · ${item['status']}"),
                         if (item['status'] == 'pending')
                           Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
                             children: [
                               TextButton(
                                 onPressed: busy

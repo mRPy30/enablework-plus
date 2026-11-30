@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:enablework_plus/models/seeker_workspace.dart';
 import 'package:enablework_plus/screens/seeker_home.dart';
+import 'package:enablework_plus/theme/app_theme.dart';
 
 import 'support/workspace_fakes.dart';
 
@@ -66,13 +67,11 @@ void main() {
           key: boundary,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: ThemeData(
-              useMaterial3: true,
-              fontFamily: 'Roboto',
-              colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xff00695c),
-              ),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
             ),
+            theme: AppTheme.forBrightness(Brightness.light),
             home: Scaffold(
               appBar: AppBar(title: const Text('EnableWork+')),
               body: SafeArea(
@@ -89,6 +88,15 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      if (output.isNotEmpty) {
+        final context = tester.element(find.byType(SeekerHome));
+        await tester.runAsync(() async {
+          for (final asset in ['assets/guide/hello-still.png', 'assets/guide/companion.webp']) {
+            await precacheImage(AssetImage(asset), context);
+          }
+        });
+        await tester.pump();
+      }
       const names = [
         'dashboard',
         'jobs',

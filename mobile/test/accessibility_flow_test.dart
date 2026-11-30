@@ -249,7 +249,7 @@ void main() {
       final repo = FakeRepository();
       await showFlow(tester, repo, onboarding: false);
       await tapLabel(tester, 'High contrast');
-      await tapLabel(tester, 'Edit accessibility needs');
+      await tapLabel(tester, 'Accessibility assessment');
       await tapLabel(tester, 'Visual');
       await tapLabel(tester, 'Cancel');
       expect(repo.preferenceSaves, 0);
@@ -387,7 +387,7 @@ void main() {
       await tester.tap(find.byType(NavigationDestination).at(4));
       await tester.pumpAndSettle();
       expect(find.byType(AccessibilityScreen), findsOneWidget);
-      await tapLabel(tester, 'Edit accessibility needs');
+      await tapLabel(tester, 'Accessibility assessment');
       expect(find.text('Accessibility assessment'), findsOneWidget);
     },
   );

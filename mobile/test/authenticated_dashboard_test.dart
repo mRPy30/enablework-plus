@@ -3,8 +3,12 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:enablework_plus/main.dart';
+import 'package:enablework_plus/models/career_preview.dart';
+import 'package:enablework_plus/services/career_repository.dart';
 import 'package:enablework_plus/models/seeker_workspace.dart';
 import 'package:enablework_plus/screens/dashboard_screen.dart';
+import 'package:enablework_plus/screens/start_support_screen.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +16,32 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/workspace_fakes.dart';
 import 'workspace_access_test.dart' show FakeSession;
+
+class _CatalogRepository extends FakeRepository implements CareerRepository {
+  int reads = 0;
+  @override
+  Future<List<JobListing>> loadJobs() async {
+    reads++;
+    if (reads == 1) throw const WorkspaceFailure('Connection unavailable.');
+    return [
+      JobListing(
+        'job',
+        'Opening $reads',
+        'Company',
+        'Muntinlupa',
+        'remote',
+        'full_time',
+        '',
+        [],
+      ),
+    ];
+  }
+
+  @override
+  Future<List<SeekerApplication>> loadApplications() async => [];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 SeekerWorkspace workspace({
   String name = 'UI Test Seeker',
@@ -75,24 +105,106 @@ Future<void> tapLabel(WidgetTester t, String label) async {
 }
 
 void main() {
-  testWidgets('top bar opens notifications, profile and display controls', (t) async {
-    await render(t, FakeRepository()..value = workspace(large: true));
+  testWidgets(
+    'Home and Jobs share a catalog and recover through retry and account refresh',
+    (t) async {
+      final repo = _CatalogRepository();
+      await render(t, repo);
+      await t.pumpAndSettle();
+      await showLabel(t, 'Latest jobs could not be loaded');
+      expect(repo.reads, 1);
+      await tapLabel(t, 'Try again');
+      await showLabel(t, 'Opening 2');
+      await t.tap(find.byType(NavigationDestination).at(1));
+      await t.pumpAndSettle();
+      await showLabel(t, 'Opening 2');
+      expect(repo.reads, 2);
+      await t.tap(find.byTooltip('Account options'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Refresh your information'));
+      await t.pumpAndSettle();
+      await t.tap(find.byType(NavigationDestination).first);
+      await t.pumpAndSettle();
+      await showLabel(t, 'Opening 3');
+      expect(repo.reads, 3);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Voice help sits immediately above navigation and clear of the assistant',
+    (t) async {
+      await render(
+        t,
+        FakeRepository()
+          ..value = dummyWorkspace(
+            preferences: const AccessibilityPreferences(
+              enabledFeatures: ['voice_guidance'],
+              preferencesReviewed: true,
+              textScale: 2,
+            ),
+          ),
+      );
+      await t.pumpAndSettle();
+      final help = t.getRect(find.text('Hear navigation help'));
+      final nav = t.getRect(find.byType(NavigationBar));
+      expect(help.bottom, lessThanOrEqualTo(nav.top));
+      expect(nav.top - help.bottom, lessThan(130));
+      expect(
+        help.overlaps(t.getRect(find.byTooltip('Open EnableWork+ Assistant'))),
+        isFalse,
+      );
+      final account = t.getCenter(find.byTooltip('Account options'));
+      await t.tapAt(account);
+      await t.pump(const Duration(milliseconds: 350));
+      expect(
+        t.getRect(find.byKey(const ValueKey('touch hover'))).contains(account),
+        isTrue,
+      );
+      await t.tapAt(account);
+      await t.pump(const Duration(milliseconds: 65));
+      await t.tapAt(account);
+      await t.pumpAndSettle();
+      expect(find.text('Sign out'), findsOneWidget);
+      expect(find.text('Refresh your information'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets('top bar opens notifications, profile and display controls', (
+    t,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final repo = FakeRepository()..value = workspace(large: true);
+    await render(t, repo);
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Notifications'));
     await t.pumpAndSettle();
     expect(find.text('Notifications'), findsOneWidget);
     await t.tap(find.byTooltip('Open profile'));
     await t.pumpAndSettle();
-    expect(t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 3);
+    expect(
+      t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      3,
+    );
     await t.tap(find.text('Display and controls'));
     await t.pumpAndSettle();
-    expect(find.text('Welcome to EnableWork+'), findsOneWidget);
+    expect(
+      t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      4,
+    );
+    await tapLabel(t, 'On this device');
+    await tapLabel(t, 'Larger buttons');
+    expect(await StartPreferences.load(), contains(StartSupport.touch));
+    expect(repo.preferenceSaves, 0);
+    await tapLabel(t, 'Accessibility assessment');
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    await showLabel(t, 'Visual');
   });
   for (final (action, destination) in [
     ('Complete profile', 3),
     ('Find jobs', 1),
     ('My applications', 2),
-    ('Accessibility settings', 4),
+    ('Display and controls', 4),
     ('See all jobs', 1),
     ('See all applications', 2),
   ]) {
@@ -172,7 +284,7 @@ void main() {
       expect(MediaQuery.disableAnimationsOf(ctx), isTrue);
       for (final label in [
         'Complete profile',
-        'Accessibility settings',
+        'Quick actions',
         'Application overview',
         'See all jobs',
       ]) {

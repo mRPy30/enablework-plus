@@ -1,4 +1,8 @@
+import '../widgets/touch_haptics.dart';
+import '../widgets/data_refresh.dart';
 import 'fsl_section_guide.dart';
+import '../widgets/companion_message.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/career_preview.dart';
@@ -35,7 +39,12 @@ class ApplicationsScreen extends StatefulWidget {
 
 class _ApplicationsScreenState extends State<ApplicationsScreen> {
   late Future<List<SeekerApplication>> _request = _load();
-  Future<List<SeekerApplication>> _load() async {
+  Future<List<SeekerApplication>>? _loading;
+  Future<List<SeekerApplication>> _load() =>
+      _loading ??= _fetch().whenComplete(() {
+        _loading = null;
+      });
+  Future<List<SeekerApplication>> _fetch() async {
     try {
       return await (widget.loadApplications?.call() ??
           widget.preview!.applications());
@@ -55,81 +64,90 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      const CareerHeading('Your applications'),
+  Widget build(BuildContext context) {
+    final list = ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const CareerHeading('Your applications'),
         const FslSectionGuide(GuideSection.applications),
-      if (widget.loadApplications != null)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => setState(() => _request = _load()),
-            icon: const Icon(Icons.refresh),
-            label: const Text('Refresh applications'),
-          ),
-        ),
-      FutureBuilder<List<SeekerApplication>>(
-        future: _request,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const BusyIndicator(label: 'Loading applications');
-          }
-          if (snapshot.hasError) {
-            return SectionCard(
-              title: 'Applications could not be loaded',
-              children: [
-                TextButton(
-                  onPressed: () => setState(() {
-                    _request = _load();
-                  }),
-                  child: const Text('Try again'),
-                ),
-              ],
-            );
-          }
-          final rows = snapshot.requireData;
-          if (rows.isEmpty) {
-            return SectionCard(
-              title: 'No applications yet',
-              children: [
-                const Text(
-                  'Choose a job and review your resume to get started.',
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilledButton.tonal(
-                    onPressed: widget.browse,
-                    child: const Text('Browse jobs'),
+        FutureBuilder<List<SeekerApplication>>(
+          future: _request,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const BusyIndicator(label: 'Loading applications');
+            }
+            if (snapshot.hasError) {
+              return SectionCard(
+                title: 'Applications could not be loaded',
+                children: [
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _request = _load();
+                    }),
+                    child: const Text('Try again'),
                   ),
-                ),
+                ],
+              );
+            }
+            final rows = snapshot.requireData;
+            if (rows.isEmpty) {
+              return SectionCard(
+                title: 'No applications yet',
+                children: [
+                  const CompanionMessage(
+                    message:
+                        'Choose a job and review your resume to get started.',
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.tonal(
+                      onPressed: widget.browse,
+                      child: const Text('Browse jobs'),
+                    ),
+                  ),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final row in rows)
+                  SectionCard(
+                    title: row.job.title,
+                    icon: Icons.assignment_outlined,
+                    children: [
+                      Text(row.job.company),
+                      ApplicationStatus(row.status),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () => widget.onOpen(row),
+                          child: const Text('View application'),
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final row in rows)
-                SectionCard(
-                  title: row.job.title,
-                  children: [
-                    Text(row.job.company),
-                    ApplicationStatus(row.status),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: () => widget.onOpen(row),
-                        child: const Text('View application'),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
+          },
+        ),
+      ],
+    );
+    return widget.loadApplications == null
+        ? list
+        : DataRefresh(
+            label: 'Applications',
+            reload: () async {
+              setState(() => _request = _load());
+              final rows = await _request;
+              return rows.isEmpty
+                  ? 'No applications yet.'
+                  : 'Application history updated. ${rows.length} applications.';
+            },
+            child: list,
           );
-        },
-      ),
-    ],
-  );
+  }
 }
 
 class ApplicationStatus extends StatelessWidget {
@@ -155,11 +173,22 @@ class ApplicationStatus extends StatelessWidget {
           size: 18,
         ),
         backgroundColor: isPositive
-            ? colors.secondaryContainer
+            ? colors.primaryContainer
             : isAttention
             ? colors.tertiaryContainer
             : colors.surfaceContainerHighest,
-        label: Text(applicationStatusLabels[status] ?? 'Status unavailable'),
+        side: BorderSide.none,
+        label: Text(
+          applicationStatusLabels[status] ?? 'Status unavailable',
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: isPositive
+                ? colors.onPrimaryContainer
+                : isAttention
+                ? colors.onTertiaryContainer
+                : colors.onSurface,
+          ),
+        ),
       ),
     );
   }
@@ -174,7 +203,7 @@ class ApplicationDetails extends StatelessWidget {
     padding: const EdgeInsets.all(16),
     children: [
       const CareerHeading('Application details'),
-        const FslSectionGuide(GuideSection.details),
+      const FslSectionGuide(GuideSection.details),
       SectionCard(
         title: application.job.title,
         children: [
@@ -194,9 +223,16 @@ class ApplicationDetails extends StatelessWidget {
         FilledButton.tonalIcon(
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => CandidateSupportScreen(
-                applicationId: application.id!,
-                repository: support!,
+              builder: (_) => TouchSection.applications.region(
+                Scaffold(
+                  appBar: AppBar(title: const Text('Application support')),
+                  body: SafeArea(
+                    child: CandidateSupportScreen(
+                      applicationId: application.id!,
+                      repository: support!,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

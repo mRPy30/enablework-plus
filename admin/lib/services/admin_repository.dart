@@ -1,7 +1,17 @@
 import 'auth_service.dart';
+import '../models/account_profile.dart';
 
 /// Uses the signed-in administrator session; database RLS remains authoritative.
 abstract interface class AdminDataSource {
+  Future<void> saveCompany({
+    String? id,
+    required String name,
+    required String city,
+    required String province,
+  });
+  Future<void> editSeeker(String id, String name, String phone);
+  Future<String> createAccount(String name, String email, {String? companyId});
+  Future<void> setSeekerStatus(String id, String status);
   Future<Map<String, int>> counts();
   Future<List<Map<String, dynamic>>> records(String section, int page);
 }
@@ -37,7 +47,7 @@ class AdminRepository implements AdminDataSource {
       'seekers' =>
         client
             .from('profiles')
-            .select('id,full_name,account_status,created_at')
+            .select('id,full_name,phone,account_status,created_at')
             .eq('role', 'job_seeker')
             .order('created_at', ascending: false)
             .order('id')
@@ -70,6 +80,64 @@ class AdminRepository implements AdminDataSource {
       _ => throw ArgumentError('Unsupported administrator section'),
     };
     return await query.timeout(const Duration(seconds: 20));
+  }
+
+  @override
+  Future<void> saveCompany({
+    String? id,
+    required String name,
+    required String city,
+    required String province,
+  }) async {
+    final profile = await auth.requireAccess();
+    if (profile.role != AppRole.systemAdministrator)
+      throw StateError('Administrator access required.');
+    final fields = {
+      'company_name': name.trim(),
+      'city': city.trim().isEmpty ? null : city.trim(),
+      'province': province.trim().isEmpty ? null : province.trim(),
+    };
+    final companies = auth.client.from('employers');
+    if (id == null) {
+      await companies.insert(fields).select('id').single();
+    } else {
+      await companies.update(fields).eq('id', id).select('id').single();
+    }
+  }
+
+  @override
+  Future<void> editSeeker(String id, String name, String phone) async {
+    await auth.client.rpc(
+      'admin_edit_seeker_contact',
+      params: {'p_id': id, 'p_name': name, 'p_phone': phone},
+    );
+  }
+
+  @override
+  Future<String> createAccount(
+    String name,
+    String email, {
+    String? companyId,
+  }) async {
+    final response = await auth.client.functions.invoke(
+      'provision-account',
+      body: {
+        'full_name': name,
+        'email': email,
+        'role': companyId == null ? 'job_seeker' : 'employer',
+        if (companyId != null) 'company_id': companyId,
+      },
+    );
+    return response.data['message'] as String;
+  }
+
+  @override
+  Future<void> setSeekerStatus(String id, String status) async {
+    await auth.requireAccess();
+    await auth.client.rpc(
+      'set_job_seeker_status',
+      params: {'p_user_id': id, 'p_status': status},
+    );
   }
 
   Future<void> updateApplicationStatus(

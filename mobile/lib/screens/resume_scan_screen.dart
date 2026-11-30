@@ -8,10 +8,12 @@ import '../widgets/workspace_widgets.dart';
 class ResumeScanScreen extends StatefulWidget {
   const ResumeScanScreen({
     required this.resumeId,
+    required this.resumeTitle,
     required this.repository,
     super.key,
   });
   final String resumeId;
+  final String resumeTitle;
   final ResumeScanRepository repository;
 
   @override
@@ -33,37 +35,43 @@ class _ResumeScanScreenState extends State<ResumeScanScreen> {
     });
   }
 
-  Widget _list(String title, List<String> values) => SectionCard(
+  Widget _list(String title, IconData icon, List<String> values) => SectionCard(
     title: title,
+    icon: icon,
     children: values.isEmpty
         ? [const Text('No findings were returned.')]
         : [
             for (final value in values)
-              ListTile(contentPadding: EdgeInsets.zero, title: Text(value)),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Text(value),
+              ),
           ],
   );
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Resume scan results')),
+    appBar: AppBar(title: const Text('Resume PDF review')),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'This review provides writing and accessibility suggestions. It is not a hiring decision or a protected-characteristic assessment.',
+        Text(
+          'Selected resume: ${widget.resumeTitle}',
+          style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 16),
         if (_scan == null)
           SectionCard(
-            title: 'Start a secure resume scan',
+            title: 'Get feedback on this PDF',
+            icon: Icons.document_scanner_outlined,
             children: [
               const Text(
-                'Only the PDF you selected is sent to the secure app service for this review. Your resume stays private in your account. The suggestions may be incomplete and should be reviewed by you.',
+                'When you start, the selected PDF is sent for AI review. You’ll see which skills the document mentions, which sections may be missing, and suggestions for making it easier to read. Only you can view this review in your account.',
               ),
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: _startScan,
-                child: const Text('Start secure resume scan'),
+                child: const Text('Scan this PDF'),
               ),
             ],
           )
@@ -94,11 +102,27 @@ class _ResumeScanScreenState extends State<ResumeScanScreen> {
               final result = snapshot.requireData;
               return Column(
                 children: [
-                  _list('Strengths', result.strengths),
-                  _list('Missing sections', result.missingSections),
-                  _list('Detected skills', result.skills),
-                  _list('Readability notes', result.readabilityNotes),
-                  _list('Accessibility notes', result.accessibilityNotes),
+                  _list(
+                    'Strengths',
+                    Icons.check_circle_outline,
+                    result.strengths,
+                  ),
+                  _list(
+                    'Missing sections',
+                    Icons.playlist_add_rounded,
+                    result.missingSections,
+                  ),
+                  _list('Detected skills', Icons.work_outline, result.skills),
+                  _list(
+                    'Readability notes',
+                    Icons.notes_rounded,
+                    result.readabilityNotes,
+                  ),
+                  _list(
+                    'Accessibility notes',
+                    Icons.accessibility_new,
+                    result.accessibilityNotes,
+                  ),
                 ],
               );
             },

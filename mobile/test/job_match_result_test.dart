@@ -60,6 +60,7 @@ void main() {
                     MaterialPageRoute(
                       builder: (_) => JobMatchScreen(
                         jobId: job.id,
+                        jobTitle: job.title,
                         repository: matcher,
                         voiceGuide: true,
                       ),
@@ -91,10 +92,11 @@ void main() {
       await t.tapAt(const Offset(200, 250));
       await t.pumpAndSettle();
       expect(matcher.calls, 0);
-      expect(find.text('Start secure job fit review'), findsOneWidget);
+      expect(find.text('Selected job: ${job.title}'), findsOneWidget);
+      expect(find.text('Compare profile with job'), findsOneWidget);
       final start = find.widgetWithText(
         FilledButton,
-        'Start secure job fit review',
+        'Compare profile with job',
       );
       await t.ensureVisible(start);
       final point = t.getCenter(start);
@@ -107,6 +109,7 @@ void main() {
       await t.tapAt(point);
       await t.pumpAndSettle();
       expect(matcher.calls, 1);
+      expect(spoken, contains('Reviewing job fit securely. Please wait.'));
       expect(find.text('Fixture summary'), findsOneWidget);
       expect(find.text('Matched skills'), findsOneWidget);
       expect(find.text('Excel'), findsOneWidget);

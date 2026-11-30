@@ -1,3 +1,5 @@
+import 'widgets/touch_haptics.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
@@ -89,6 +91,7 @@ class MainApp extends StatefulWidget {
     this.deviceSupport = false,
     this.initialSupport,
     this.connectivity,
+    this.connectionCheck,
     this.retryStartup,
     this.repositoryBuilder,
     this.demoBuilder,
@@ -96,6 +99,7 @@ class MainApp extends StatefulWidget {
   });
   final Widget Function(ValueChanged<AccessibilityPreferences>)? demoBuilder;
   final Stream<bool>? connectivity;
+  final Future<bool> Function()? connectionCheck;
   final VoidCallback? retryStartup;
   final AuthService? service;
   final bool deviceSupport;
@@ -106,27 +110,70 @@ class MainApp extends StatefulWidget {
 }
 
 class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
+  static const _networkStatus = MethodChannel('enablework_plus/network_status');
   AccessibilityPreferences _preferences = const AccessibilityPreferences();
   late Set<StartSupport> _start = {...?widget.initialSupport};
-  late bool _choosing = widget.deviceSupport && widget.initialSupport == null;
+  // Ask on each fresh app start, but do not interrupt a user who only resumes
+  // the already-running app from Android's recent-apps screen.
+  late bool _askDisplayControls = widget.deviceSupport;
+  late bool _startupComplete = !widget.deviceSupport;
+  bool _choosing = false;
   final _navigator = GlobalKey<NavigatorState>();
   final _messenger = GlobalKey<ScaffoldMessengerState>();
-  Future<void> _finishStart() async {
-    try {
-      await StartPreferences.save(_start);
-    } catch (_) {
-      _messenger.currentState?.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Your choices apply for this session. Device storage is unavailable.',
+  Future<void> _pendingDeviceSave = Future.value();
+
+  Future<void> _saveDeviceChoices() {
+    final snapshot = Set<StartSupport>.of(_start);
+    return _pendingDeviceSave = _pendingDeviceSave.then((_) async {
+      try {
+        await StartPreferences.save(snapshot);
+      } catch (_) {
+        _messenger.currentState?.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Your choices apply for this session. Device storage is unavailable.',
+            ),
           ),
-        ),
-      );
+        );
+      }
+    });
+  }
+
+  void _changeDeviceChoices(Set<StartSupport> choices) {
+    setState(() => _start = choices);
+    unawaited(_saveDeviceChoices());
+  }
+
+  Future<void> _finishStart() async {
+    await _saveDeviceChoices();
+    if (mounted) {
+      unawaited(stopVoice());
+      setState(() {
+        _choosing = false;
+        _startupComplete = true;
+      });
     }
-    if (mounted) setState(() => _choosing = false);
+  }
+
+  void _openDisplayControls() {
+    unawaited(stopVoice());
+    setState(() {
+      _askDisplayControls = false;
+      _choosing = true;
+    });
+  }
+
+  void _continueWithoutChanges() {
+    unawaited(stopVoice());
+    setState(() {
+      _askDisplayControls = false;
+      _startupComplete = true;
+    });
   }
 
   StreamSubscription<AuthState>? _subscription;
+  StreamSubscription<bool>? _connectivitySubscription;
+  bool _online = true;
   String? _user;
   @override
   void initState() {
@@ -142,13 +189,43 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         });
       }
     });
+    _connectivitySubscription = widget.connectivity?.listen((online) {
+      if (mounted && _online != online) setState(() => _online = online);
+    });
   }
 
   @override
   void dispose() {
     _subscription?.cancel();
+    _connectivitySubscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refreshConnection());
+  }
+
+  Future<void> _refreshConnection() async {
+    if (widget.connectivity == null) return;
+    try {
+      final online =
+          await (widget.connectionCheck?.call() ??
+              _networkStatus
+                  .invokeMethod<bool>('isOnline')
+                  .then((value) => value ?? true));
+      if (mounted && _online != online) setState(() => _online = online);
+    } on MissingPluginException {
+      // Widget tests and non-Android targets do not provide the bridge.
+    } on PlatformException {
+      // Keep the last known state until Android sends its next update.
+    }
+  }
+
+  Future<void> _retryConnection() async {
+    widget.retryStartup?.call();
+    await _refreshConnection();
   }
 
   @override
@@ -171,7 +248,8 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         (_preferences.textScale != value.textScale ||
             _preferences.highContrast != value.highContrast ||
             _preferences.reduceMotion != value.reduceMotion ||
-            _preferences.enabledFeatures.contains('voice_guidance') != value.enabledFeatures.contains('voice_guidance'))) {
+            _preferences.enabledFeatures.contains('voice_guidance') !=
+                value.enabledFeatures.contains('voice_guidance'))) {
       setState(() => _preferences = value);
     }
   }
@@ -180,7 +258,8 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   // job seekers. It provides left/right movement, double-tap activation and
   // two-finger scrolling. Direct touch remains an explicit device choice for
   // people who prefer ordinary single taps.
-  bool get _explore => !_start.contains(StartSupport.directTouch) &&
+  bool get _explore =>
+      !_start.contains(StartSupport.directTouch) &&
       (_start.contains(StartSupport.explore) ||
           (_user == null
               ? _start.contains(StartSupport.accountVoice)
@@ -222,30 +301,20 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         ),
         child: AppTouchGuide(
           enabled: androidVoice && _explore,
-          child: StreamBuilder<bool>(
-          stream: widget.connectivity,
-          builder: (context, snapshot) {
-            if (snapshot.data == false) {
-              return _OfflineConnectionScreen(
-                onRetry: () {
-                  widget.retryStartup?.call();
-                  setState(() {});
-                },
-              );
-            }
-            return child!;
-          },
-        ),
+          child: _online
+              ? child!
+              : _OfflineConnectionScreen(onRetry: _retryConnection),
         ),
       );
     },
     home: Stack(
       fit: StackFit.expand,
       children: [
-        Offstage(
-          offstage: _choosing,
+        // Offstage still mounts Home and can start its personalized speech.
+        if (_startupComplete) Offstage(
+          offstage: _choosing || _askDisplayControls,
           child: ExcludeFocus(
-            excluding: _choosing,
+            excluding: _choosing || _askDisplayControls,
             child: Scaffold(
               appBar: widget.demoBuilder == null
                   ? null
@@ -287,67 +356,59 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
                                     ),
                                   ),
                                 )
-                              : AuthScreen(
-                                  service: widget.service!,
-                                  accountVoice:
-                                      !_choosing &&
-                                      _start.contains(
-                                        StartSupport.accountVoice,
-                                      ),
-                                  onAccountVoice: (enabled) async {
-                                    setState(() {
+                              : TouchSection.profile.region(
+                                  AuthScreen(
+                                    service: widget.service!,
+                                    accountVoice:
+                                        !_choosing &&
+                                        _start.contains(
+                                          StartSupport.accountVoice,
+                                        ),
+                                    onAccountVoice: (enabled) {
+                                      final choices = {..._start};
                                       if (enabled) {
-                                        _start.add(StartSupport.accountVoice);
+                                        choices.add(StartSupport.accountVoice);
                                       } else {
-                                        _start.remove(
+                                        choices.remove(
                                           StartSupport.accountVoice,
                                         );
                                       }
-                                    });
-                                    try {
-                                      await StartPreferences.save(_start);
-                                    } catch (_) {
-                                      _messenger.currentState?.showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Voice guide preference applies for this session.',
-                                          ),
+                                      _changeDeviceChoices(choices);
+                                    },
+                                    authenticatedBuilder: (context, invalidate) {
+                                      final id = widget.service!.userId;
+                                      if (id == null) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return SeekerHome(
+                                        key: ValueKey(id),
+                                        repository:
+                                            widget.repositoryBuilder?.call(
+                                              widget.service!,
+                                              id,
+                                            ) ??
+                                            SupabaseSeekerRepository(
+                                              widget.service!,
+                                              id,
+                                            ),
+                                        onDisplay: () =>
+                                            setState(() => _choosing = true),
+                                        deviceControls: DeviceSupportChoices(
+                                          choices: _start,
+                                          touchExploration: _explore,
+                                          change: _changeDeviceChoices,
                                         ),
+                                        onPreferences: _apply,
+                                        onAccessLost: () {
+                                          _apply(
+                                            const AccessibilityPreferences(),
+                                          );
+                                          invalidate();
+                                        },
+                                        onSignOut: widget.service!.signOut,
                                       );
-                                    }
-                                  },
-                                  onDisplay:
-                                      widget.deviceSupport && _user != null
-                                      ? () => setState(() => _choosing = true)
-                                      : null,
-                                  authenticatedBuilder: (context, invalidate) {
-                                    final id = widget.service!.userId;
-                                    if (id == null) {
-                                      return const SizedBox.shrink();
-                                    }
-                                    return SeekerHome(
-                                      key: ValueKey(id),
-                                      repository:
-                                          widget.repositoryBuilder?.call(
-                                            widget.service!,
-                                            id,
-                                          ) ??
-                                          SupabaseSeekerRepository(
-                                            widget.service!,
-                                            id,
-                                          ),
-                                      onDisplay: () =>
-                                          setState(() => _choosing = true),
-                                      onPreferences: _apply,
-                                      onAccessLost: () {
-                                        _apply(
-                                          const AccessibilityPreferences(),
-                                        );
-                                        invalidate();
-                                      },
-                                      onSignOut: widget.service!.signOut,
-                                    );
-                                  },
+                                    },
+                                  ),
                                 )),
                     ),
                   ],
@@ -356,12 +417,21 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
             ),
           ),
         ),
+        if (_askDisplayControls)
+          TouchSection.settings.region(
+            StartDisplayPrompt(
+              onModify: _openDisplayControls,
+              onContinue: _continueWithoutChanges,
+            ),
+          ),
         if (_choosing)
-          StartSupportScreen(
-            choices: _start,
-            touchExploration: _explore,
-            change: (v) => setState(() => _start = v),
-            finish: _finishStart,
+          TouchSection.settings.region(
+            StartSupportScreen(
+              choices: _start,
+              touchExploration: _explore,
+              change: (v) => setState(() => _start = v),
+              finish: _finishStart,
+            ),
           ),
       ],
     ),
@@ -371,7 +441,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
 class _OfflineConnectionScreen extends StatelessWidget {
   const _OfflineConnectionScreen({required this.onRetry});
 
-  final VoidCallback onRetry;
+  final Future<void> Function() onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -387,8 +457,7 @@ class _OfflineConnectionScreen extends StatelessWidget {
               Semantics(
                 liveRegion: true,
                 image: true,
-                label:
-                    'No internet connection. Check your internet connection and try again.',
+                label: 'No internet connection. Check your internet connection and try again.',
                 child: ExcludeSemantics(
                   child: Column(
                     children: [
@@ -429,7 +498,7 @@ class _OfflineConnectionScreen extends StatelessWidget {
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.crimson,
                   ),
-                  onPressed: onRetry,
+                  onPressed: () => unawaited(onRetry()),
                   child: const Text('Try again'),
                 ),
               ),

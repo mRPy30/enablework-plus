@@ -55,7 +55,7 @@ try {
 
   await test('all application tables enable RLS', async () => {
     const row = await one("select count(*)::int n, bool_and(relrowsecurity) secure from pg_class where relnamespace='public'::regnamespace and relkind='r'");
-    assert.equal(row.n, 15); assert.equal(row.secure, true);
+    assert.equal(row.n, 16); assert.equal(row.secure, true);
   });
   await db.query('insert into auth.users(id,raw_user_meta_data) values ($1,$2),($3,$4),($5,$6)', [
     seeker, {full_name:'Dummy Seeker A', role:'system_administrator'},
@@ -102,10 +102,25 @@ try {
     ($3,$4,'Dummy Expired','Dummy description','Dummy skills','contract','hybrid',$5,$5)`,[job,draft,expired,company,admin]);
   await asUser(admin,()=>db.query('select public.set_job_status($1,$2)',[job,'published']));
   await db.query("update public.jobs set status='published',published_at=now()-interval '2 days',application_deadline=now()-interval '1 day' where id=$1",[expired]);
+  await test('batch invitation quota and retry are enforced by account and company', async () => {
+    const run = 'select public.send_random_job_invitations() as sent';
+    await denied(seeker, run);
+    await db.exec('begin');
+    try {
+      await db.query("select set_config('request.jwt.claim.sub',$1,true)", [admin]);
+      await db.exec('set local role authenticated');
+      // Two active seekers and only one company with a current published job.
+      assert.equal((await one(run)).sent, 2);
+      assert.equal((await one(run)).sent, 0);
+      assert.equal((await one('select count(distinct seeker_id)::int as n from public.job_invitations')).n, 2);
+    } finally {
+      await db.exec('rollback');
+    }
+  });
   await test('seekers see open jobs, not drafts or expired jobs', async () => {
     assert.equal((await asUser(seeker,()=>one('select count(*)::int n from public.jobs'))).n,1);
   });
-  await test('employers never become auth users', async () => {
+  await test('creating a company record alone does not create a login', async () => {
     assert.equal((await one('select count(*)::int n from auth.users')).n,3);
     assert.equal((await asUser(seeker,()=>one('select count(*)::int n from public.employers'))).n,1);
   });
@@ -155,7 +170,27 @@ try {
   await test('foreign resume cannot be submitted', () => denied(other,'select public.submit_application($1,$2)',[job,resume.id]));
   await test('draft job submission rejected', () => denied(seeker,'select public.submit_application($1,$2)',[draft,resume.id],'23514'));
   await test('expired job submission rejected', () => denied(seeker,'select public.submit_application($1,$2)',[expired,resume.id],'23514'));
+  const token = 'fixture-installation-token-for-job-seeker-A';
+  await asUser(seeker,()=>db.query('select public.enable_android_notifications($1)',[token]));
+  await asUser(admin,()=>db.query('select public.invite_to_job($1,$2)',[job,seeker]));
+  await test('private Android deliveries are leased once and can be retried',async()=>{
+    await denied(seeker,'select * from public.claim_android_deliveries()');
+    const delivery=await asUser(null,()=>one('select * from public.claim_android_deliveries()'),'service_role');
+    assert.equal(delivery.installation_id,token);
+    assert.equal(delivery.recipient_id,seeker);
+    assert.equal((await db.query('select * from public.claim_android_deliveries()')).rows.length,0);
+    await db.query("select public.finish_android_delivery($1,$2,'retry')",[delivery.delivery_id,delivery.attempt]);
+    assert.equal((await one('select available_at>now() as later from private.android_notification_queue where id=$1',[delivery.delivery_id])).later,true);
+    await asUser(seeker,()=>db.query('select public.disable_android_notifications($1)',[token]));
+    assert.equal((await one('select count(*)::int n from private.android_notification_queue')).n,0);
+  });
   const application = (await asUser(seeker,()=>one('select public.submit_application($1,$2) id',[job,resume.id]))).id;
+  await test('applying completes the invitation and excludes the seeker from future invites',async()=>{
+    assert.equal((await asUser(seeker,()=>one('select status from public.job_invitations where job_id=$1',[job]))).status,'applied');
+    assert.equal((await asUser(admin,()=>db.query("select * from public.invitation_candidates($1,'Dummy') where id=$2",[job,seeker]))).rows.length,0);
+    await denied(admin,'select public.invite_to_job($1,$2)',[job,seeker],'P0001');
+    await asUser(seeker,()=>db.query('update public.seeker_notifications set read_at=now() where job_id=$1',[job]));
+  });
   await test('duplicate application rejected', () => denied(seeker,'select public.submit_application($1,$2)',[job,resume.id],'23505'));
   await test('application owner reads own, other seeker sees none', async () => {
     assert.equal((await asUser(seeker,()=>one('select count(*)::int n from public.applications'))).n,1);
@@ -427,8 +462,8 @@ try {
       assert.equal(note.read_at,null);
       assert.equal((await asUser(seeker,()=>one('select count(*)::int n from public.seeker_notifications where invitation_id=$1',[invitation]))).n,0);
     });
-    assert.equal((await asUser(employer,()=>one('select count(*)::int n from public.job_invitations'))).n,0);
-    assert.equal((await asUser(seeker,()=>one('select count(*)::int n from public.job_invitations'))).n,0);
+    assert.equal((await asUser(employer,()=>one('select count(*)::int n from public.job_invitations where job_id=$1',[vacancy]))).n,0);
+    assert.equal((await asUser(seeker,()=>one('select count(*)::int n from public.job_invitations where job_id=$1',[vacancy]))).n,0);
     await denied(employer,"select public.close_job_invitation($1,'withdrawn')",[invitation],'P0001');
     await asUser(other,()=>db.query("select public.close_job_invitation($1,'declined')",[invitation]));
     assert.equal((await asUser(admin,()=>one('select status from public.job_invitations where id=$1',[invitation]))).status,'declined');

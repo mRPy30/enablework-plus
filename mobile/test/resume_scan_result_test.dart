@@ -30,8 +30,11 @@ void main() {
               body: TextButton(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) =>
-                        ResumeScanScreen(resumeId: 'test', repository: repo),
+                    builder: (_) => ResumeScanScreen(
+                      resumeId: 'test',
+                      resumeTitle: 'Support CV',
+                      repository: repo,
+                    ),
                   ),
                 ),
                 child: const Text('Scan this resume'),
@@ -43,11 +46,9 @@ void main() {
       await t.tap(find.text('Scan this resume'));
       await t.pumpAndSettle();
       expect(repo.calls, 0);
-      expect(find.text('Start secure resume scan'), findsOneWidget);
-      final start = find.widgetWithText(
-        FilledButton,
-        'Start secure resume scan',
-      );
+      expect(find.text('Selected resume: Support CV'), findsOneWidget);
+      expect(find.text('Scan this PDF'), findsOneWidget);
+      final start = find.widgetWithText(FilledButton, 'Scan this PDF');
       await t.ensureVisible(start);
       await t.tap(start);
       await t.pumpAndSettle();
