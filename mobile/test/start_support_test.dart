@@ -6,6 +6,47 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets(
+    'startup listens hands-free after five seconds and the spoken prompt',
+    (tester) async {
+      const speech = MethodChannel('enablework_plus/tts');
+      const voice = MethodChannel('enablework_plus/voice_search');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      var speaking = true;
+      var listens = 0;
+      var modified = false;
+      messenger.setMockMethodCallHandler(
+        speech,
+        (call) async => call.method == 'isSpeaking' ? speaking : null,
+      );
+      messenger.setMockMethodCallHandler(voice, (call) async {
+        listens++;
+        return 'yes';
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(speech, null);
+        messenger.setMockMethodCallHandler(voice, null);
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StartDisplayPrompt(
+            onModify: () => modified = true,
+            onContinue: () {},
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 4));
+      expect(listens, 0);
+      await tester.pump(const Duration(seconds: 1));
+      expect(listens, 0);
+      speaking = false;
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(listens, 1);
+      expect(modified, isTrue);
+    },
+  );
   testWidgets('Yes announces setup once and allows replay', (tester) async {
     const speech = MethodChannel('enablework_plus/tts');
     final calls = <bool>[];

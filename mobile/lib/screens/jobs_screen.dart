@@ -1,3 +1,4 @@
+import '../widgets/voice_panel.dart';
 import 'dart:async';
 
 import '../widgets/voice_guidance.dart';
@@ -54,7 +55,6 @@ class JobsScreen extends StatefulWidget {
 class _JobsScreenState extends State<JobsScreen> {
   final _searchFocus = FocusNode();
   final _search = TextEditingController();
-  static const _voice = MethodChannel('enablework_plus/voice_search');
   bool _listening = false;
 
   @override
@@ -72,7 +72,7 @@ class _JobsScreenState extends State<JobsScreen> {
     setState(() => _listening = true);
     String? message;
     try {
-      final words = (await _voice.invokeMethod<String>('listen'))?.trim();
+      final words = (await listenWithAssistant(context))?.trim();
       if (!mounted || words == null) return;
       if (words.isEmpty) {
         message = 'No words recognized. Try again or type your search.';

@@ -1,6 +1,5 @@
 package com.enableworkplus.enablework_plus
 
-import android.app.AlertDialog
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.ConnectivityManager
@@ -116,8 +115,28 @@ class MainActivity : FlutterActivity() {
     private var voiceResult: MethodChannel.Result? = null
     private val voiceRequest = 7132
     private var recognizer: SpeechRecognizer? = null
-    private var listeningDialog: AlertDialog? = null
-    private var voicePrompt = ""
+    private lateinit var voiceChannel: MethodChannel
+    private var voiceId: Int? = null
+    private var permissionPending = false
+    private var processing = false
+    private var timeout: Runnable? = null
+
+    private fun state(phase: String, text: String? = null) {
+        voiceChannel.invokeMethod("state", mapOf("id" to voiceId, "phase" to phase, "text" to text))
+    }
+
+    private fun armTimeout(delay: Long, message: String, code: String = "VOICE_INPUT") {
+        timeout?.let(mainHandler::removeCallbacks)
+        timeout = Runnable { finishListening(error = message, code = code) }
+            .also { mainHandler.postDelayed(it, delay) }
+    }
+
+    private fun processSpeech() {
+        if (processing) return
+        processing = true
+        state("processing")
+        armTimeout(10000, "Recognition took too long. Try again.")
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -146,28 +165,40 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "isOnline") result.success(online())
                 else result.notImplemented()
             }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "enablework_plus/voice_search")
-            .setMethodCallHandler { call, result ->
-                if (call.method != "listen") {
-                    result.notImplemented()
-                } else if (voiceResult != null) {
-                    result.error("BUSY", "Voice search is already open", null)
-                } else {
-                    textToSpeech?.stop()
-                    voiceResult = result
-                    voicePrompt = call.argument<String>("prompt") ?: "Say a job title, company or city"
-                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        beginListening()
+        voiceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "enablework_plus/voice_search")
+        voiceChannel.setMethodCallHandler { call, result ->
+            val id = call.argument<Int>("id")
+            when (call.method) {
+                "listen" -> {
+                    if (voiceResult != null || permissionPending) {
+                        result.error("BUSY", "Another voice session is open. Try again.", null)
                     } else {
-                        AlertDialog.Builder(this)
-                            .setTitle("Use voice input?")
-                            .setMessage("Microphone access lets Android turn your words into editable text. You can also type.")
-                            .setPositiveButton("Continue") { _, _ -> requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), voiceRequest) }
-                            .setNegativeButton("Use keyboard") { _, _ -> finishListening() }
-                            .setOnCancelListener { finishListening() }.show()
+                        voiceId = id
+                        voiceResult = result
+                        waitBeforeListening = call.argument<Boolean>("screenDelayElapsed") != true
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            prepareListening()
+                        } else {
+                            permissionPending = true
+                            state("permission")
+                            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), voiceRequest)
+                        }
                     }
                 }
+                "cancel" -> {
+                    if (voiceId == id) finishListening()
+                    result.success(null)
+                }
+                "finish" -> {
+                    if (voiceId == id && recognizer != null && !processing) {
+                        processSpeech()
+                        recognizer?.stopListening()
+                    }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
             }
+        }
         textToSpeech = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 textToSpeech?.language = Locale("en", "PH")
@@ -176,6 +207,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "enablework_plus/tts")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "isSpeaking" -> result.success(textToSpeech?.isSpeaking == true)
                     "speak" -> {
                         val text = call.argument<String>("text").orEmpty()
                         if (text.isBlank()) {
@@ -239,31 +271,30 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != voiceRequest || voiceResult == null) return
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) beginListening()
-        else finishListening(error = "Microphone permission is required for voice input")
+        if (requestCode != voiceRequest) return
+        permissionPending = false
+        if (voiceResult == null) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) prepareListening()
+        else finishListening(error = "Microphone access is off. Allow it in Android app settings, or continue using touch.")
     }
 
-    private fun offerListening(retry: Boolean = false) {
-        listeningDialog?.dismiss()
-        val message = if (retry) "No words recognized. Tap Try again when ready." else "Tap Start speaking when ready, then say your words when the microphone is listening."
-        listeningDialog = AlertDialog.Builder(this)
-            .setTitle(if (retry) "Try voice input again" else "Ready for voice input")
-            .setMessage(message)
-            .setPositiveButton(if (retry) "Try again" else "Start speaking") { _, _ ->
-                textToSpeech?.stop()
-                beginListening()
+    private var waitBeforeListening = false
+    private var scheduledStart: Runnable? = null
+
+    private fun prepareListening() {
+        if (waitBeforeListening) state("waiting")
+        scheduledStart = object : Runnable {
+            override fun run() {
+                if (voiceResult == null) return
+                if (textToSpeech?.isSpeaking == true) mainHandler.postDelayed(this, 250)
+                else beginListening()
             }
-            .setNegativeButton("Cancel") { _, _ -> finishListening() }
-            .setOnCancelListener { finishListening() }.show()
+        }.also { mainHandler.postDelayed(it, if (waitBeforeListening) 5000L else 0L) }
     }
 
     private fun completeRecognition(words: String) {
-        if (words.isNotBlank()) { finishListening(words); return }
-        val previous = recognizer
-        recognizer = null
-        previous?.destroy()
-        offerListening(retry = true)
+        if (words.isNotBlank()) finishListening(words)
+        else finishListening(error = "No words were recognized. Try again or use touch.", code = "NO_SPEECH")
     }
 
     private fun beginListening() {
@@ -274,29 +305,33 @@ class MainActivity : FlutterActivity() {
         try {
             val engine = SpeechRecognizer.createSpeechRecognizer(this)
             recognizer = engine
+            state("starting")
+            armTimeout(12000, "The microphone did not start. Try again.")
             var partial = ""
             fun transcript(bundle: Bundle?) = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
             engine.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    if (recognizer === engine) listeningDialog?.setTitle("Listening")
+                    if (recognizer !== engine || processing) return
+                    state("listening")
+                    armTimeout(15000, "No speech was detected. Try again.", "NO_SPEECH")
                 }
-                override fun onBeginningOfSpeech() {}
+                override fun onBeginningOfSpeech() {
+                    if (recognizer !== engine || processing) return
+                    state("speech")
+                    armTimeout(45000, "Voice input timed out. Please try a shorter command.")
+                }
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {
-                    if (recognizer === engine) {
-                        listeningDialog?.setTitle("Processing speech")
-                        listeningDialog?.setMessage("Preparing your editable text.")
-                        listeningDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
-                    }
+                    if (recognizer === engine) processSpeech()
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
                     if (recognizer !== engine) return
                     val words = transcript(partialResults)
                     if (words.isNotEmpty()) {
                         partial = words
-                        listeningDialog?.setMessage(words)
+                        state(if (processing) "processing" else "speech", words)
                     }
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -313,16 +348,6 @@ class MainActivity : FlutterActivity() {
                     if (recognizer === engine) completeRecognition(transcript(results).ifEmpty { partial })
                 }
             })
-            listeningDialog = AlertDialog.Builder(this)
-                .setTitle("Starting microphone").setMessage(voicePrompt)
-                .setPositiveButton("Finish speaking", null)
-                .setNegativeButton("Cancel") { _, _ -> finishListening() }
-                .setOnCancelListener { finishListening() }.show()
-            listeningDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
-                engine.stopListening()
-                listeningDialog?.setTitle("Processing speech")
-                it.isEnabled = false
-            }
             engine.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
@@ -331,19 +356,24 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun finishListening(words: String? = null, error: String? = null) {
+    private fun finishListening(words: String? = null, error: String? = null, code: String = "VOICE_INPUT") {
+        scheduledStart?.let(mainHandler::removeCallbacks)
+        scheduledStart = null
         val pending = voiceResult
         voiceResult = null
         val engine = recognizer
         recognizer = null
+        timeout?.let(mainHandler::removeCallbacks)
+        timeout = null
+        voiceId = null
+        processing = false
+        engine?.cancel()
         engine?.destroy()
-        listeningDialog?.dismiss()
-        listeningDialog = null
-        if (error == null) pending?.success(words) else pending?.error("VOICE_INPUT", error, null)
+        if (error == null) pending?.success(words) else pending?.error(code, error, null)
     }
 
     override fun onStop() {
-        if (recognizer != null) finishListening()
+        if (!permissionPending) finishListening()
         textToSpeech?.stop()
         super.onStop()
     }

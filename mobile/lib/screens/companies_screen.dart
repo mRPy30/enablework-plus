@@ -1,3 +1,4 @@
+import '../widgets/voice_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -42,8 +43,7 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
     if (_listening) return;
     setState(() => _listening = true);
     try {
-      final words = await const MethodChannel('enablework_plus/voice_search')
-          .invokeMethod<String>('listen', {
+      final words = await listenWithAssistant(context, {
             'prompt': 'Say a company name or location.',
           });
       if (!mounted || words == null) return;

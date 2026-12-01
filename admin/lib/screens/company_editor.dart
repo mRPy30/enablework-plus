@@ -62,6 +62,9 @@ class _CompanyEditorState extends State<CompanyEditor> {
     child: AlertDialog(
       title: Text(widget.company == null ? 'Add company' : 'Edit company'),
       scrollable: true,
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       content: Form(
         key: form,
         child: Column(

@@ -1,3 +1,5 @@
+import '../widgets/voice_panel.dart';
+import '../widgets/automatic_voice.dart';
 import '../widgets/touch_haptics.dart';
 import 'fsl_section_guide.dart';
 
@@ -115,7 +117,8 @@ class SignLanguageSupportScreen extends StatelessWidget {
   );
 }
 
-class _AccessibilityScreenState extends State<AccessibilityScreen> {
+class _AccessibilityScreenState extends State<AccessibilityScreen>
+    with AutomaticVoice<AccessibilityScreen> {
   static const _needs = <String, (String, String)>{
     'visual': ('Visual', 'Support for seeing or reading content.'),
     'mobility': ('Mobility', 'Support for movement or using touch controls.'),
@@ -166,6 +169,81 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
     super.initState();
     _step = widget.onboarding ? 0 : -1;
     _hydrate();
+    if (widget.active) _scheduleCommand();
+  }
+
+  bool _listening = false;
+  void _scheduleCommand() =>
+      scheduleVoice(_command, enabled: () => widget.active && !_disabled);
+
+  Future<void> _command() async {
+    cancelAutomaticVoice();
+    if (_disabled || _listening || !widget.active) return;
+    setState(() => _listening = true);
+    try {
+      final words = await listenWithAssistant(context, {
+            'screenDelayElapsed': true,
+            'prompt': 'Say larger text, high contrast, reduce motion, voice guidance, review changes, or confirm and save.',
+          });
+      if (!mounted ||
+          !widget.active ||
+          words == null ||
+          words.trim().isEmpty ||
+          _disabled)
+        return;
+      final cmd = words.toLowerCase().replaceAll(RegExp(r'[.!?,]'), '').trim();
+      final off =
+          cmd.startsWith('turn off ') ||
+          cmd.endsWith(' off') ||
+          cmd.startsWith('disable ');
+      final feature = cmd
+          .replaceFirst(RegExp(r'^(turn on |turn off |enable |disable )'), '')
+          .replaceFirst(RegExp(r' (on|off)$'), '');
+      if (cmd == 'confirm and save' && _step == 2) {
+        await _confirm();
+        return;
+      }
+      if (cmd == 'review changes' || cmd == 'continue') {
+        _go(_step == 0 ? 1 : 2);
+      } else if (cmd == 'accessibility assessment') {
+        _go(0);
+      } else if (cmd == 'cancel') {
+        _cancel();
+        return;
+      } else {
+        setState(() {
+          switch (feature) {
+            case 'larger text':
+              _scale = off ? 1.0 : (_scale < 1.5 ? 1.5 : _scale);
+            case 'high contrast':
+              _contrast = !off;
+            case 'reduce motion':
+            case 'reduce animations':
+              _motion = !off;
+            case 'voice guidance':
+            case 'voice first mode':
+              _voiceFirst = !off;
+            default:
+              _message = 'Try larger text, high contrast, reduce motion, voice guidance, or review changes.';
+              return;
+          }
+          _dirty = true;
+          _message = 'Updated $feature. Say review changes to continue.';
+        });
+      }
+      if (mounted && widget.active) _scheduleCommand();
+    } on PlatformException {
+      if (mounted)
+        setState(
+          () => _message =
+              'Voice input unavailable. You can use the controls or try again.',
+        );
+    } on MissingPluginException {
+      if (mounted)
+        setState(() => _message = 'Use the controls on this device.');
+    } finally {
+      if (mounted) setState(() => _listening = false);
+    }
   }
 
   void _hydrate() {
@@ -182,6 +260,13 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
   @override
   void didUpdateWidget(covariant AccessibilityScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.active != oldWidget.active) {
+      if (widget.active) {
+        _scheduleCommand();
+      } else {
+        cancelAutomaticVoice();
+      }
+    }
     // Never replace an in-progress draft/version after a background refresh.
     if (!_dirty && !_saving) _hydrate();
   }
@@ -573,6 +658,12 @@ class _AccessibilityScreenState extends State<AccessibilityScreen> {
               ),
               const SizedBox(height: 16),
             ],
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+              OutlinedButton.icon(
+                onPressed: _listening || _disabled ? null : _command,
+                icon: const Icon(Icons.mic),
+                label: Text(_listening ? 'Voice input' : 'Voice command'),
+              ),
             const FslSectionGuide(GuideSection.settings),
             if (widget.deviceControls != null &&
                 (_step < 0 || (widget.onboarding && _step == 0)))

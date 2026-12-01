@@ -1,3 +1,5 @@
+import '../widgets/voice_panel.dart';
+import '../widgets/automatic_voice.dart';
 import '../widgets/touch_haptics.dart';
 import '../widgets/voice_guidance.dart';
 import 'fsl_section_guide.dart';
@@ -73,9 +75,9 @@ class StartDisplayPrompt extends StatefulWidget {
   State<StartDisplayPrompt> createState() => _StartDisplayPromptState();
 }
 
-class _StartDisplayPromptState extends State<StartDisplayPrompt> {
+class _StartDisplayPromptState extends State<StartDisplayPrompt>
+    with AutomaticVoice<StartDisplayPrompt> {
   static const _speech = MethodChannel('enablework_plus/tts');
-  static const _voice = MethodChannel('enablework_plus/voice_search');
   bool _listening = false;
   Timer? _automaticRead;
 
@@ -85,6 +87,7 @@ class _StartDisplayPromptState extends State<StartDisplayPrompt> {
   @override
   void initState() {
     super.initState();
+    scheduleVoice(_answerWithVoice);
     // Give Android speech a moment to initialize while keeping controls active.
     _automaticRead = Timer(
       const Duration(milliseconds: 1200),
@@ -117,17 +120,21 @@ class _StartDisplayPromptState extends State<StartDisplayPrompt> {
   }
 
   Future<void> _answerWithVoice() async {
+    cancelAutomaticVoice();
     if (_listening) return;
     _automaticRead?.cancel();
     setState(() => _listening = true);
     try {
-      final words = (await _voice.invokeMethod<String>('listen', {
+      final words = (await listenWithAssistant(context, {
+        'screenDelayElapsed': true,
         'prompt': 'Say yes to modify display and actions, or no to continue.',
       }))?.toLowerCase().trim();
       if (!mounted || words == null || words.isEmpty) return;
-      if (RegExp(r"\b(no|continue|skip|hindi|wag|huwag|don't|do not)\b").hasMatch(words)) {
+      if (RegExp(r"\b(no|continue|skip|hindi|wag|huwag|don't|do not)\b")
+          .hasMatch(words)) {
         widget.onContinue();
-      } else if (RegExp(r'\b(yes|oo|modify|change|accessibility)\b').hasMatch(words)) {
+      } else if (RegExp(r'\b(yes|oo|modify|change|accessibility)\b')
+          .hasMatch(words)) {
         widget.onModify();
       } else {
         await _speech.invokeMethod<void>('speak', {
@@ -239,7 +246,8 @@ class _StartDisplayPromptState extends State<StartDisplayPrompt> {
   );
 }
 
-class _StartSupportScreenState extends State<StartSupportScreen> {
+class _StartSupportScreenState extends State<StartSupportScreen>
+    with AutomaticVoice<StartSupportScreen> {
   bool saving = false;
   bool listening = false;
   String? feedback;
@@ -261,12 +269,13 @@ class _StartSupportScreenState extends State<StartSupportScreen> {
   }
 
   Future<void> command() async {
+    cancelAutomaticVoice();
     if (saving || listening) return;
     setState(() => listening = true);
     String? message;
     try {
-      final words = await const MethodChannel('enablework_plus/voice_search')
-          .invokeMethod<String>('listen', {
+      final words = await listenWithAssistant(context, {
+            'screenDelayElapsed': true,
             'prompt': 'Say a support name or continue.',
           });
       if (!mounted || words == null) return;
@@ -276,13 +285,22 @@ class _StartSupportScreenState extends State<StartSupportScreen> {
           .replaceAll(RegExp(r'\bplease\b'), '')
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
-      if (const {'continue', 'continue to home', 'go to home', 'tuloy'}.contains(normalized)) {
+      if (const {
+        'continue',
+        'continue to home',
+        'go to home',
+        'tuloy',
+      }.contains(normalized)) {
         await finish();
         return;
       }
-      final off = RegExp(r'^(turn off|switch off|disable) | off$').hasMatch(normalized);
+      final off = RegExp(r'^(turn off|switch off|disable) | off$')
+          .hasMatch(normalized);
       final name = normalized
-          .replaceFirst(RegExp(r'^((turn|switch) (on|off)|enable|disable) '), '')
+          .replaceFirst(
+            RegExp(r'^((turn|switch) (on|off)|enable|disable) '),
+            '',
+          )
           .replaceFirst(RegExp(r'^turn |^switch '), '')
           .replaceFirst(RegExp(r' (on|off)$'), '');
       final support = commands[name];
@@ -316,7 +334,13 @@ class _StartSupportScreenState extends State<StartSupportScreen> {
           feedback = message;
         });
     }
-    if (mounted && message != null) await speakVoice(context, message);
+    if (mounted && message != null) {
+      await speakVoice(context, message);
+      if (mounted &&
+          !message.startsWith("Voice input unavailable") &&
+          !message.startsWith("Use the switches"))
+        scheduleVoice(command);
+    }
   }
 
   static const speech = MethodChannel('enablework_plus/tts');
@@ -328,6 +352,7 @@ class _StartSupportScreenState extends State<StartSupportScreen> {
           !kIsWeb &&
           defaultTargetPlatform == TargetPlatform.android &&
           ModalRoute.of(context)?.isCurrent == true) {
+        scheduleVoice(command);
         unawaited(_read(automatic: true));
       }
     });
@@ -336,7 +361,7 @@ class _StartSupportScreenState extends State<StartSupportScreen> {
   Future<void> _read({bool automatic = false}) async {
     try {
       await speech.invokeMethod<void>('speak', {
-        'text': 'How would you like to use this app? Use the switches, or select Voice command and say larger text, larger buttons, reduce animations, voice guidance, or touch exploration. To finish, select Voice command and say continue.',
+        'text': 'How would you like to use this app? After the prompt, say larger text, larger buttons, reduce animations, voice guidance, or touch exploration. Say continue to finish.',
         'automatic': automatic,
       });
     } on PlatformException {

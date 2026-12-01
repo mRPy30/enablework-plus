@@ -1,3 +1,4 @@
+import '../widgets/voice_panel.dart';
 import 'package:flutter/services.dart';
 
 import '../widgets/voice_guidance.dart';
@@ -68,8 +69,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (_dictating) return;
     setState(() => _dictating = true);
     try {
-      final words = await const MethodChannel('enablework_plus/voice_search')
-          .invokeMethod<String>('listen', {
+      final words = await listenWithAssistant(context, {
             'prompt':
                 'Dictate ${profileFieldLabels[key]}. You can edit before saving.',
           });

@@ -1,3 +1,6 @@
+import '../widgets/voice_panel.dart';
+import 'automatic_voice.dart';
+
 import 'package:flutter/foundation.dart';
 
 import 'companion_message.dart';
@@ -27,8 +30,14 @@ class AiAssistantSheet extends StatefulWidget {
   State<AiAssistantSheet> createState() => _AiAssistantSheetState();
 }
 
-class _AiAssistantSheetState extends State<AiAssistantSheet> {
-  static const voice = MethodChannel('enablework_plus/voice_search');
+class _AiAssistantSheetState extends State<AiAssistantSheet>
+    with AutomaticVoice<AiAssistantSheet> {
+  @override
+  void initState() {
+    super.initState();
+    scheduleVoice(listen, enabled: () => input.text.isEmpty);
+  }
+
   static const tts = MethodChannel('enablework_plus/tts');
   final input = TextEditingController();
   final turns = <(String, String)>[];
@@ -58,6 +67,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
   }
 
   Future<void> listen() async {
+    cancelAutomaticVoice();
     if (listening) return;
     setState(() {
       listening = true;
@@ -66,7 +76,8 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
     try {
       await stop();
       if (!mounted) return;
-      final words = await voice.invokeMethod<String>('listen', {
+      final words = await listenWithAssistant(context, {
+        'screenDelayElapsed': true,
         'prompt': 'Ask EnableWork+ about jobs, resumes or accessibility',
       });
       if (mounted && words != null && words.trim().isNotEmpty) {
