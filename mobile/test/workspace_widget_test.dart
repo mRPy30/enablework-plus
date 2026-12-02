@@ -31,6 +31,7 @@ void main() {
   testWidgets('dashboard shows own counts and navigation', (tester) async {
     await tester.pumpWidget(fixture(FakeRepository()));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Welcome, Dummy Seeker'), 180, scrollable: find.byType(Scrollable).first);
     expect(find.text('Welcome, Dummy Seeker'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('3 total applications'),
@@ -46,6 +47,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit profile').hitTestable());
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Personal details'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Personal details'), findsOneWidget);
   });
   testWidgets('profile edit saves through the scoped controller', (
@@ -56,6 +62,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('profile_full_name')),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.enterText(
       find.byKey(const ValueKey('profile_full_name')),
       'Edited Dummy',
@@ -101,8 +112,11 @@ void main() {
     await tester.tap(upload.hitTestable());
     await tester.pumpAndSettle();
     expect(repo.uploads, 1);
-    await tester.scrollUntilVisible(find.text('Available'), 160,
-        scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      find.text('Available'),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Available'), findsOneWidget);
   });
   testWidgets('submitted resume has no remove action', (tester) async {
@@ -123,8 +137,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Manage resumes'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Used in an application'), 160,
-        scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      find.text('Used in an application'),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Used in an application'), findsOneWidget);
     expect(find.text('Remove'), findsNothing);
   });
@@ -181,6 +198,7 @@ void main() {
     repo.fail = null;
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Welcome, Dummy Seeker'), 180, scrollable: find.byType(Scrollable).first);
     expect(find.text('Welcome, Dummy Seeker'), findsOneWidget);
   });
 }

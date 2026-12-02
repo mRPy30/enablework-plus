@@ -33,7 +33,7 @@ class SectionCard extends StatelessWidget {
     required this.children,
     this.borderless = false,
     this.icon,
-    this.itemSpacing = 0,
+    this.itemSpacing = 8,
     super.key,
   });
   final String title;
@@ -74,7 +74,11 @@ class SectionCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0 && itemSpacing > 0) SizedBox(height: itemSpacing),
+            if (i > 0 &&
+                itemSpacing > 0 &&
+                children[i] is! SizedBox &&
+                children[i - 1] is! SizedBox)
+              SizedBox(height: itemSpacing),
             children[i],
           ],
         ],
@@ -150,10 +154,22 @@ class CareerHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: 18),
-    padding: const EdgeInsets.symmetric(vertical: 8),
+    padding: const EdgeInsets.symmetric(vertical: 6),
     child: Row(
       children: [
-        if (icon != null) ...[_SectionIcon(icon!), const SizedBox(width: 12)],
+        Container(
+          width: 5,
+          height: 26,
+          decoration: BoxDecoration(
+            color: AppColors.sunYellow,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        const SizedBox(width: 12),
+        if (icon != null) ...[
+          Icon(icon, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 8),
+        ],
         Expanded(
           child: Semantics(
             header: true,

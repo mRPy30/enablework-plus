@@ -68,7 +68,10 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
     final list = ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const CareerHeading('Your applications'),
+        const CareerHeading(
+          'Your applications',
+          icon: Icons.assignment_outlined,
+        ),
         const FslSectionGuide(GuideSection.applications),
         FutureBuilder<List<SeekerApplication>>(
           future: _request,
@@ -202,7 +205,10 @@ class ApplicationDetails extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      const CareerHeading('Application details'),
+      const CareerHeading(
+        'Application details',
+        icon: Icons.assignment_outlined,
+      ),
       const FslSectionGuide(GuideSection.details),
       SectionCard(
         title: application.job.title,

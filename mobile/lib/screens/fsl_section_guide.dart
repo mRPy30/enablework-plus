@@ -144,9 +144,37 @@ class FslSectionGuide extends StatelessWidget {
                   _SectionSigning(
                     asset: 'assets/guide/${section.name}-instructions.mp4',
                   ),
-                Text('1. ${section.firstStep}'),
-                const SizedBox(height: 12),
-                Text('2. ${section.nextStep}'),
+                for (final step in [
+                  section.firstStep,
+                  section.nextStep,
+                ].indexed)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CircleAvatar(
+                          radius: 14,
+                          backgroundColor: Theme.of(dialog)
+                              .colorScheme
+                              .primaryContainer,
+                          child: ExcludeSemantics(
+                            child: Text(
+                              '${step.$1 + 1}',
+                              style: Theme.of(dialog).textTheme.labelLarge,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            step.$2,
+                            semanticsLabel: 'Step ${step.$1 + 1}. ${step.$2}',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 const SizedBox(height: 20),
                 Text(
                   'Kaugnay na FSL sign',

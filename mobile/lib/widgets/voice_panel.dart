@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -273,6 +274,39 @@ class _VoicePanelState extends State<_VoicePanel>
                   ],
                 ),
                 const SizedBox(height: 18),
+                if (active)
+                  ExcludeSemantics(
+                    child: SizedBox(
+                      height: 44,
+                      child: AnimatedBuilder(
+                        animation: pulse,
+                        builder: (_, _) => Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(23, (i) {
+                            final envelope = math.sin(math.pi * (i + 1) / 24);
+                            final wave = math.sin(
+                              i * .88 + pulse.value * math.pi,
+                            );
+                            return Flexible(
+                              child: Container(
+                                width: 5,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                ),
+                                height: 5 + 32 * envelope * wave.abs(),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(4),
+                                  color: i == 11
+                                      ? colors.secondary
+                                      : colors.primary,
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                    ),
+                  ),
                 Text(hint, style: theme.textTheme.bodyLarge),
                 if (words.isNotEmpty)
                   Padding(

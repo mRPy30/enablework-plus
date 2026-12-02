@@ -76,8 +76,9 @@ class _ApplicationReceiptScreenState extends State<ApplicationReceiptScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 CircleAvatar(
-                  backgroundColor: colors.primaryContainer,
-                  foregroundColor: colors.onPrimaryContainer,
+                  radius: 28,
+                  backgroundColor: colors.tertiaryContainer,
+                  foregroundColor: colors.onTertiaryContainer,
                   child: const Icon(Icons.check_rounded),
                 ),
                 const SizedBox(height: 16),

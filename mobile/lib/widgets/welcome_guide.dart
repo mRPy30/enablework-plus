@@ -106,7 +106,11 @@ class _WelcomeGuideState extends State<WelcomeGuide> {
     );
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.royalBlue,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.royalBlue, Color(0xff102753)],
+        ),
         borderRadius: BorderRadius.circular(24),
       ),
       child: Padding(
@@ -152,7 +156,14 @@ class _WelcomeGuideState extends State<WelcomeGuide> {
                 },
               ),
             const SizedBox(height: 12),
-            const Divider(color: Colors.white30, height: 1),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Container(
+                width: 38,
+                height: 3,
+                color: AppColors.sunYellow,
+              ),
+            ),
             const SizedBox(height: 4),
             Wrap(
               spacing: 8,

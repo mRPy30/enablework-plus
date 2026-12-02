@@ -88,6 +88,10 @@ Future<void> render(
 Future<void> showLabel(WidgetTester t, String label) async {
   final target = find.text(label);
   if (target.evaluate().isEmpty) {
+    t.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
+    await t.pump();
+  }
+  if (target.evaluate().isEmpty) {
     await t.scrollUntilVisible(
       target,
       220,
@@ -270,6 +274,7 @@ void main() {
     repo.value = workspace(name: '', counts: {});
     await t.tap(find.text('Try again'));
     await t.pumpAndSettle();
+    await showLabel(t, 'Welcome back');
     expect(find.text('Welcome back'), findsOneWidget);
     await showLabel(t, '0 total applications');
     expect(find.text('0 total applications'), findsOneWidget);
@@ -337,7 +342,8 @@ void main() {
         });
       }
 
-      expect(find.text('Welcome, UI Test Seeker'), findsOneWidget);
+      await showLabel(t, 'Welcome, UI Test Seeker');
+    expect(find.text('Welcome, UI Test Seeker'), findsOneWidget);
       expect(find.text('Quezon City'), findsOneWidget);
       expect(find.text('50% complete'), findsOneWidget);
       expect(find.byIcon(Icons.notifications_none_outlined), findsNothing);

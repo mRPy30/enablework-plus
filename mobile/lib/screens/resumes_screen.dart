@@ -113,6 +113,7 @@ class _ResumesScreenState extends State<ResumesScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        const CareerHeading('Resume library', icon: Icons.folder_open_rounded),
         const FslSectionGuide(GuideSection.resumes),
         if (widget.addSample != null)
           SectionCard(

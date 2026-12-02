@@ -1,4 +1,5 @@
 import '../widgets/voice_panel.dart';
+
 import 'package:flutter/services.dart';
 
 import '../widgets/voice_guidance.dart';
@@ -70,9 +71,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _dictating = true);
     try {
       final words = await listenWithAssistant(context, {
-            'prompt':
-                'Dictate ${profileFieldLabels[key]}. You can edit before saving.',
-          });
+        'prompt':
+            'Dictate ${profileFieldLabels[key]}. You can edit before saving.',
+      });
       if (!mounted || words == null) return;
       if (words.trim().isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -271,6 +272,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        const CareerHeading('Profile', icon: Icons.person_outline),
         const FslSectionGuide(GuideSection.profile),
         Align(
           alignment: Alignment.centerLeft,
@@ -282,12 +284,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         const SizedBox(height: 12),
         SectionCard(
+          title: 'Personal details',
+          icon: Icons.badge_outlined,
+          children: [
+            _field('full_name'),
+            _field('phone'),
+            _field('city'),
+            _field('province'),
+          ],
+        ),
+        SectionCard(
           title: 'Profile photo',
           icon: Icons.account_circle_outlined,
           children: [
             Center(
               child: CircleAvatar(
-                radius: 52,
+                radius: 36,
                 backgroundImage: widget.controller.data?.profilePhoto == null
                     ? null
                     : NetworkImage(widget.controller.data!.profilePhoto!.url),
@@ -306,16 +318,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               icon: const Icon(Icons.photo_camera),
               label: const Text('Choose profile photo'),
             ),
-          ],
-        ),
-        SectionCard(
-          title: 'Personal details',
-          icon: Icons.badge_outlined,
-          children: [
-            _field('full_name'),
-            _field('phone'),
-            _field('city'),
-            _field('province'),
           ],
         ),
         SectionCard(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/workspace_widgets.dart';
 import '../models/career_preview.dart';
 import '../services/seeker_repository.dart';
 
@@ -67,9 +68,9 @@ class _JobInvitationsState extends State<JobInvitations> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(
+      const CareerHeading(
         'Invitations to apply',
-        style: Theme.of(context).textTheme.titleLarge,
+        icon: Icons.mail_outline_rounded,
       ),
       TextButton(
         onPressed: busy

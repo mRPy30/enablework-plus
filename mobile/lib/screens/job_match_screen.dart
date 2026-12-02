@@ -113,11 +113,10 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
       page: widget.jobId,
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
+        CareerHeading(
           'Selected job: ${widget.jobTitle}',
-          style: Theme.of(context).textTheme.titleMedium,
+          icon: Icons.work_outline,
         ),
-        const SizedBox(height: 16),
         if (_request == null)
           SectionCard(
             title: 'Compare your profile with this job',

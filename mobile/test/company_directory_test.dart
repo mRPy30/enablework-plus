@@ -138,7 +138,8 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: MediaQuery(
-              data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+              data: MediaQueryData.fromView(tester.view)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
               child: CompaniesScreen(
                 loadCompanies: () async {
                   if (++attempts == 1) throw StateError('test offline');
@@ -152,7 +153,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Try again').hitTestable(),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(TextField));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Search companies by voice'));
       await tester.pumpAndSettle();

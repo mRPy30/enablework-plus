@@ -81,17 +81,17 @@ class _CandidateSupportScreenState extends State<CandidateSupportScreen> {
     _requests = widget.repository.requests(widget.applicationId);
   }
 
-  void _reloadMessages() => setState(
-    () => _messages = widget.repository.messages(widget.applicationId),
-  );
+  void _reloadMessages() => setState(() {
+    _messages = widget.repository.messages(widget.applicationId);
+  });
 
-  void _reloadInterviews() => setState(
-    () => _interviews = widget.repository.interviews(widget.applicationId),
-  );
+  void _reloadInterviews() => setState(() {
+    _interviews = widget.repository.interviews(widget.applicationId);
+  });
 
-  void _reloadRequests() => setState(
-    () => _requests = widget.repository.requests(widget.applicationId),
-  );
+  void _reloadRequests() => setState(() {
+    _requests = widget.repository.requests(widget.applicationId);
+  });
 
   Future<void> _send() async {
     if (_message.text.trim().isEmpty || _busy) return;
@@ -157,7 +157,7 @@ class _CandidateSupportScreenState extends State<CandidateSupportScreen> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      const CareerHeading('Application support'),
+      const CareerHeading('Application support', icon: Icons.forum_outlined),
       const FslSectionGuide(GuideSection.support),
       const Text(
         'Messages are handled by the System Administrator and relayed to the company when appropriate.',
@@ -232,13 +232,13 @@ class _InterviewSection extends StatelessWidget {
                     ),
                     subtitle: Text(
                       [
+                        _humanize(interview.status),
                         interview.location,
                         if (interview.accessibilityNotes?.trim().isNotEmpty ??
                             false)
                           interview.accessibilityNotes!.trim(),
                       ].join('\n'),
                     ),
-                    trailing: Text(_humanize(interview.status)),
                   ),
               ],
       );
@@ -268,6 +268,7 @@ class _AccommodationSection extends StatelessWidget {
     title: 'Accommodation request',
     children: [
       DropdownButtonFormField<String>(
+        isExpanded: true,
         initialValue: type,
         items: const [
           DropdownMenuItem(

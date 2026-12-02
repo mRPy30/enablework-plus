@@ -37,7 +37,7 @@ class CompanionMessage extends StatelessWidget {
                 box.maxWidth < 200 ||
                 MediaQuery.textScalerOf(context).scale(16) >= 28;
             final portrait = Image.asset(
-              'assets/guide/companion.webp',
+              'assets/guide/human-guide.png',
               width: narrow ? 56 : 78,
               height: narrow ? 56 : 84,
               excludeFromSemantics: true,

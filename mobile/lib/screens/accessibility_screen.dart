@@ -71,7 +71,10 @@ class SignLanguageSupportScreen extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      const CareerHeading('Sign language support'),
+      const CareerHeading(
+        'Sign language support',
+        icon: Icons.sign_language_outlined,
+      ),
       const FslSectionGuide(GuideSection.signs),
       SectionCard(
         title: 'Filipino Sign Language',
@@ -182,9 +185,9 @@ class _AccessibilityScreenState extends State<AccessibilityScreen>
     setState(() => _listening = true);
     try {
       final words = await listenWithAssistant(context, {
-            'screenDelayElapsed': true,
-            'prompt': 'Say larger text, high contrast, reduce motion, voice guidance, review changes, or confirm and save.',
-          });
+        'screenDelayElapsed': true,
+        'prompt': 'Say larger text, high contrast, reduce motion, voice guidance, review changes, or confirm and save.',
+      });
       if (!mounted ||
           !widget.active ||
           words == null ||

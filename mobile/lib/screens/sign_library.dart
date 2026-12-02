@@ -109,23 +109,26 @@ class _SignLibraryState extends State<SignLibrary> {
                     );
                   }
                   return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                     itemCount: signs.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (context, i) {
                       final sign = signs[i];
-                      return ListTile(
-                        title: Text(sign['label']),
-                        subtitle: Text(sign['filipino']),
-                        trailing: const Icon(Icons.play_circle_outline),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => TouchSection.settings.region(
-                              _Lesson(
-                                id: sign['id'],
-                                label: sign['label'],
-                                filipino: sign['filipino'],
-                                practice: widget.practice,
+                      return Card(
+                        child: ListTile(
+                          title: Text(sign['label']),
+                          subtitle: Text(sign['filipino']),
+                          trailing: const Icon(Icons.play_circle_outline),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => TouchSection.settings.region(
+                                _Lesson(
+                                  id: sign['id'],
+                                  label: sign['label'],
+                                  filipino: sign['filipino'],
+                                  practice: widget.practice,
+                                ),
                               ),
                             ),
                           ),
@@ -158,11 +161,7 @@ class _Lesson extends StatefulWidget {
 }
 
 class _LessonState extends State<_Lesson> with WidgetsBindingObserver {
-  late final video = VideoPlayerController.asset(
-    widget.originalRecording
-        ? 'assets/fsl/${widget.id}.mp4'
-        : 'assets/fsl/guide-${widget.id}.mp4',
-  );
+  late final video = VideoPlayerController.asset('assets/fsl/${widget.id}.mp4');
   late final ready = video.initialize();
   CameraController? camera;
   int generation = 0;
@@ -263,7 +262,33 @@ class _LessonState extends State<_Lesson> with WidgetsBindingObserver {
                   children: [
                     AspectRatio(
                       aspectRatio: value.aspectRatio,
-                      child: VideoPlayer(video),
+                      child: widget.originalRecording
+                          ? VideoPlayer(video)
+                          : ColorFiltered(
+                              colorFilter: const ColorFilter.matrix([
+                                1.1,
+                                0,
+                                0,
+                                0,
+                                -10,
+                                0,
+                                1.1,
+                                0,
+                                0,
+                                -10,
+                                0,
+                                0,
+                                1.1,
+                                0,
+                                -10,
+                                0,
+                                0,
+                                0,
+                                1,
+                                0,
+                              ]),
+                              child: VideoPlayer(video),
+                            ),
                     ),
                     FilledButton.icon(
                       onPressed: () async {

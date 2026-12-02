@@ -91,7 +91,10 @@ void main() {
       if (output.isNotEmpty) {
         final context = tester.element(find.byType(SeekerHome));
         await tester.runAsync(() async {
-          for (final asset in ['assets/guide/hello-still.png', 'assets/guide/companion.webp']) {
+          for (final asset in [
+            'assets/guide/hello-still.png',
+            'assets/guide/human-guide.png',
+          ]) {
             await precacheImage(AssetImage(asset), context);
           }
         });

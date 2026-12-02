@@ -87,6 +87,8 @@ void main() {
         ),
         findsNothing,
       );
+      expect(find.text('Latest jobs').hitTestable(), findsOneWidget);
+      await reveal(t, find.text('Play FSL hello'));
       expect(find.text('Play FSL hello'), findsOneWidget);
       await reveal(t, find.text('Latest jobs'));
       expect(find.text('Writer'), findsOneWidget);
@@ -216,7 +218,9 @@ void main() {
     '360-wide Home reflows at double text size with accessible actions',
     (t) async {
       await enterDemo(t, width: 360, scale: 2);
-      expect(find.text('Hello, Alex!'), findsOneWidget);
+      expect(find.text('Latest jobs').hitTestable(), findsOneWidget);
+      expect(find.text('Search jobs, companies or skills').hitTestable(), findsOneWidget);
+      await reveal(t, find.text('Hello, Alex!'));
       for (final label in [
         'Latest jobs',
         'Profile readiness',
@@ -276,10 +280,10 @@ void main() {
     final featuredJob = DemoWorkspace().jobs.first;
     expect(find.text(featuredJob.title), findsOneWidget);
     expect(
-      find.text('${featuredJob.company} · ${featuredJob.city}'),
+      find.text(featuredJob.company),
       findsOneWidget,
     );
-    expect(find.text('Full-time · Hybrid'), findsOneWidget);
+    expect(find.text('${featuredJob.city} · Hybrid · Full-time'), findsOneWidget);
     expect(find.text('Sample listing'), findsWidgets);
     await capture('opportunities');
     await reveal(t, find.text('See all applications'));

@@ -371,7 +371,8 @@ void main() {
       await tapLabel(tester, 'Next');
       await tapLabel(tester, 'Next');
       await tapLabel(tester, 'Confirm and save');
-      expect(find.text('Welcome, Dummy Seeker'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Welcome, Dummy Seeker'), 180, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Welcome, Dummy Seeker'), findsOneWidget);
       expect(find.byType(NavigationDestination), findsNWidgets(5));
     },
   );
@@ -383,7 +384,8 @@ void main() {
         MainApp(service: FakeSession(), repositoryBuilder: (_, _) => repo),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Welcome, Dummy Seeker'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Welcome, Dummy Seeker'), 180, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Welcome, Dummy Seeker'), findsOneWidget);
       await tester.tap(find.byType(NavigationDestination).at(4));
       await tester.pumpAndSettle();
       expect(find.byType(AccessibilityScreen), findsOneWidget);
@@ -460,6 +462,11 @@ void main() {
     await tapLabel(tester, 'Next');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Accessibility assessment'),
+      140,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Accessibility assessment'), findsOneWidget);
     expect(
       tester

@@ -167,29 +167,15 @@ class _SeekerHomeState extends State<SeekerHome> with WidgetsBindingObserver {
     );
   }
 
-  static const _assistantBottomGap = 16.0;
-
   void _resumes() => _open(
     TouchSection.profile,
-    () => Padding(
-      // Keep the scrolling viewport above the extended Assistant FAB.
-      padding: EdgeInsets.only(
-        bottom:
-            _assistantBottomGap +
-            (Theme.of(context)
-                    .floatingActionButtonTheme
-                    .extendedSizeConstraints
-                    ?.minHeight ??
-                56.0),
-      ),
-      child: ResumesScreen(
-        controller: _controller,
-        picker: _picker,
-        addSample: widget.preview == null ? null : widget.addSampleResume,
-        scanRepository: widget.repository is ResumeScanRepository
-            ? widget.repository as ResumeScanRepository
-            : null,
-      ),
+    () => ResumesScreen(
+      controller: _controller,
+      picker: _picker,
+      addSample: widget.preview == null ? null : widget.addSampleResume,
+      scanRepository: widget.repository is ResumeScanRepository
+          ? widget.repository as ResumeScanRepository
+          : null,
     ),
   );
   void _openPreviewJob(CareerPreview preview, JobListing job) => _open(
@@ -777,7 +763,7 @@ class _SeekerHomeState extends State<SeekerHome> with WidgetsBindingObserver {
                             onPressed: _busy ? null : _openAssistant,
                             tooltip: 'Open EnableWork+ Assistant',
                             icon: Image.asset(
-                              'assets/guide/companion.webp',
+                              'assets/guide/human-guide.png',
                               width: 30,
                               height: 32,
                               excludeFromSemantics: true,
@@ -785,6 +771,32 @@ class _SeekerHomeState extends State<SeekerHome> with WidgetsBindingObserver {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                ),
+              if (!_showNavigationHelp &&
+                  (_controller.data?.preferences.preferencesReviewed ?? false))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TouchSection.assistant.region(
+                      FloatingActionButton.extended(
+                        heroTag: 'enablework-assistant',
+                        onPressed: _busy ? null : _openAssistant,
+                        backgroundColor: Theme.of(context).colorScheme.primary,
+                        foregroundColor: Theme.of(context)
+                            .colorScheme
+                            .onPrimary,
+                        icon: Image.asset(
+                          'assets/guide/human-guide.png',
+                          width: 30,
+                          height: 32,
+                          excludeFromSemantics: true,
+                        ),
+                        label: const Text('Assistant'),
+                        tooltip: 'Open EnableWork+ Assistant',
+                      ),
                     ),
                   ),
                 ),
@@ -844,28 +856,6 @@ class _SeekerHomeState extends State<SeekerHome> with WidgetsBindingObserver {
                 ),
             ],
           ),
-          if (!_showNavigationHelp &&
-              (_controller.data?.preferences.preferencesReviewed ?? false))
-            Positioned(
-              right: 16,
-              bottom: _navigationHeight(context) + _assistantBottomGap,
-              child: TouchSection.assistant.region(
-                FloatingActionButton.extended(
-                  heroTag: 'enablework-assistant',
-                  onPressed: _busy ? null : _openAssistant,
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                  icon: Image.asset(
-                    'assets/guide/companion.webp',
-                    width: 30,
-                    height: 32,
-                    excludeFromSemantics: true,
-                  ),
-                  label: const Text('Assistant'),
-                  tooltip: 'Open EnableWork+ Assistant',
-                ),
-              ),
-            ),
         ],
       ),
     ),
@@ -1076,7 +1066,7 @@ class _NotificationsState extends State<_Notifications> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      const CareerHeading('Notifications'),
+      const CareerHeading('Notifications', icon: Icons.notifications_outlined),
       const FslSectionGuide(GuideSection.notifications),
       if (widget.phoneAlerts case final alerts?)
         ListenableBuilder(

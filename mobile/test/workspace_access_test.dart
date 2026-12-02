@@ -170,7 +170,7 @@ void main() {
       MainApp(service: FakeSession(), repositoryBuilder: (_, _) => repo),
     );
     await tester.pumpAndSettle();
-    final context = tester.element(find.text('Hello, Dummy!'));
+    final context = tester.element(find.text('Latest jobs'));
     expect(MediaQuery.textScalerOf(context).scale(16), 24);
     expect(MediaQuery.disableAnimationsOf(context), true);
     final expected = ColorScheme.fromSeed(
@@ -194,7 +194,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final context = tester.element(find.text('Welcome, Dummy Seeker'));
+      final context = tester.element(find.text('Latest jobs'));
       expect(MediaQuery.disableAnimationsOf(context), true);
       expect(Theme.of(context).splashFactory, NoSplash.splashFactory);
     },
@@ -242,6 +242,7 @@ void main() {
     session.current = 'dummy-b';
     session.events.add(const AuthState(AuthChangeEvent.signedIn, null));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Welcome, Second Dummy'), 180, scrollable: find.byType(Scrollable).first);
     expect(find.text('Welcome, Second Dummy'), findsOneWidget);
     expect(find.text('Welcome, Dummy Seeker'), findsNothing);
     expect(

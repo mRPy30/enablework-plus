@@ -237,14 +237,15 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
                 const FslSectionGuide(GuideSection.account),
                 const SizedBox(height: 12),
-                Text(
+                CareerHeading(
                   _recovering
                       ? 'Reset your password'
                       : _registering
                       ? 'Create your account'
                       : 'Welcome back',
-                  style: Theme.of(context).textTheme.headlineMedium,
-                  textAlign: TextAlign.center,
+                  icon: _recovering
+                      ? Icons.lock_reset
+                      : Icons.account_circle_outlined,
                 ),
                 const SizedBox(height: 8),
                 Text(

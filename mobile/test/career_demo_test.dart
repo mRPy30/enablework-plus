@@ -76,6 +76,11 @@ void main() {
       await tap('Sample resume 1');
       await tap('Save application');
       await tap('View application');
+      await t.scrollUntilVisible(
+        find.text('Sample resume 1'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Sample resume 1'), findsOneWidget);
       expect(find.text('Submitted'), findsOneWidget);
       await tap('Home');

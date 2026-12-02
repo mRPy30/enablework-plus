@@ -1,3 +1,4 @@
+import '../widgets/job_listing_card.dart';
 import '../widgets/account_gesture_guide.dart';
 import '../widgets/voice_guidance.dart';
 import '../widgets/data_refresh.dart';
@@ -150,48 +151,28 @@ class DashboardScreen extends StatelessWidget {
           previewJobs: jobs,
           publishedJobs: publishedJobs,
         ),
-        WelcomeGuide(name: firstName, showInlineSigner: false),
-        const SizedBox(height: 12),
-        const FslSectionGuide(GuideSection.home),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: () =>
-              startSearch != null ? startSearch!(false) : openTab(1),
-          icon: const Icon(Icons.search),
-          label: const Text('Search jobs, companies or skills'),
-          style: FilledButton.styleFrom(
-            elevation: MediaQuery.highContrastOf(context) ? 0 : 2,
-            shadowColor: colors.shadow.withValues(alpha: .14),
-            backgroundColor: colors.surface,
-            foregroundColor: colors.onSurface,
-            iconColor: colors.primary,
-            side: BorderSide(color: colors.outlineVariant),
-            alignment: Alignment.centerLeft,
-            minimumSize: const Size.fromHeight(56),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.primary,
+            borderRadius: BorderRadius.circular(18),
           ),
-        ),
-        if (openCompanies != null) ...[
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: openCompanies,
-            icon: const Icon(Icons.apartment_rounded),
-            label: const Text('Browse companies'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-              alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: FilledButton.icon(
+              onPressed: () =>
+                  startSearch != null ? startSearch!(false) : openTab(1),
+              icon: const Icon(Icons.search_rounded),
+              label: const Text('Search jobs, companies or skills'),
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.surface,
+                foregroundColor: colors.onSurface,
+                alignment: AlignmentDirectional.centerStart,
+                minimumSize: const Size.fromHeight(50),
+              ),
             ),
           ),
-        ],
-        const SizedBox(height: 24),
-
-        if (accessibilityActions.isNotEmpty) ...[
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 20,
-            children: accessibilityActions,
-          ),
-          const SizedBox(height: 24),
-        ],
+        ),
+        const SizedBox(height: 12),
         if (jobs != null || publishedJobs != null) ...[
           _LatestJobs(
             preview: jobs,
@@ -199,6 +180,39 @@ class DashboardScreen extends StatelessWidget {
             retry: retryJobs,
             openJob: openJob ?? (_) => openTab(1),
             browse: () => openTab(1),
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (jobs == null && publishedJobs == null) ...[
+          const _Heading('Latest jobs'),
+          SectionCard(
+            borderless: true,
+            title: 'Find your next role',
+            children: [
+              const Text(
+                'Explore openings and compare work arrangements, skills and accessibility details.',
+              ),
+              _Link('See all jobs', () => openTab(1)),
+            ],
+          ),
+        ],
+        if (openCompanies != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: openCompanies,
+              icon: const Icon(Icons.apartment_rounded),
+              label: const Text('Browse companies'),
+            ),
+          ),
+        WelcomeGuide(name: firstName, showInlineSigner: false),
+        const FslSectionGuide(GuideSection.home),
+        const SizedBox(height: 12),
+        if (accessibilityActions.isNotEmpty) ...[
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 20,
+            children: accessibilityActions,
           ),
           const SizedBox(height: 24),
         ],
@@ -272,19 +286,6 @@ class DashboardScreen extends StatelessWidget {
           },
         ),
         ...applicationOverview,
-        if (jobs == null && publishedJobs == null) ...[
-          const _Heading('Latest jobs'),
-          SectionCard(
-            borderless: true,
-            title: 'Find your next role',
-            children: [
-              const Text(
-                'Explore openings and compare work arrangements, skills and accessibility details.',
-              ),
-              _Link('See all jobs', () => openTab(1)),
-            ],
-          ),
-        ],
       ],
     );
     final reload = refreshHome;
@@ -742,62 +743,16 @@ class _JobCard extends StatelessWidget {
   final VoidCallback open;
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context), colors = theme.colorScheme;
-    final accessibility = job.accessibility
+    final details = job.accessibility
         .where((s) => s.trim().isNotEmpty)
         .join(' · ');
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (sample) ...[
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.secondaryContainer,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  child: Text(
-                    'Sample listing',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.onSecondaryContainer,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-            Semantics(
-              header: true,
-              child: Text(job.title, style: theme.textTheme.titleLarge),
-            ),
-            Text(
-              [job.company, job.city].where((s) => s.isNotEmpty).join(' · '),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              [
-                jobTypeLabels[job.employment],
-                workArrangementLabels[job.arrangement],
-              ].nonNulls.join(' · '),
-              style: theme.textTheme.labelLarge,
-            ),
-            const Divider(height: 20),
-            Text(
-              'Workplace accessibility: ${accessibility.isEmpty ? 'Not provided' : accessibility}',
-            ),
-            _Link('View job details', open),
-          ],
-        ),
-      ),
+    return JobListingCard(
+      job,
+      open: open,
+      sample: sample,
+      actionLabel: 'View job details',
+      accessibility:
+          'Workplace accessibility: ${details.isEmpty ? 'Not provided' : details}',
     );
   }
 }

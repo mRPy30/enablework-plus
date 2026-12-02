@@ -1,4 +1,6 @@
+import '../widgets/job_listing_card.dart';
 import '../widgets/voice_panel.dart';
+
 import 'dart:async';
 
 import '../widgets/voice_guidance.dart';
@@ -399,37 +401,16 @@ class _JobsScreenState extends State<JobsScreen> {
             ),
           ),
           for (final job in matches)
-            SectionCard(
-              title: job.title,
-              icon: Icons.business_center_outlined,
-              children: [
-                Text(
-                  job.company,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 6),
-                _JobFacts(job),
-                const Divider(height: 28),
-                Text(
+            JobListingCard(
+              job,
+              actionLabel: 'View job',
+              accessibility:
                   job.accessibility.firstOrNull ??
-                      'Accessibility details not provided.',
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () {
-                      _feedback?.cancel();
-                      widget.onOpen(job);
-                    },
-                    label: Text(
-                      'View job',
-                      semanticsLabel:
-                          'View job: ${job.title} at ${job.company}',
-                    ),
-                    icon: const Icon(Icons.arrow_forward),
-                  ),
-                ),
-              ],
+                  'Accessibility details not provided.',
+              open: () {
+                _feedback?.cancel();
+                widget.onOpen(job);
+              },
             ),
         ],
       ],
@@ -647,7 +628,10 @@ class _ApplicationReviewState extends State<ApplicationReview> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
       children: [
-        const CareerHeading('Review application'),
+        const CareerHeading(
+          'Review application',
+          icon: Icons.fact_check_outlined,
+        ),
         const FslSectionGuide(GuideSection.review),
         SectionCard(
           title: widget.job.title,

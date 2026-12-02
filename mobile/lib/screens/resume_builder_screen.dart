@@ -103,7 +103,10 @@ class _ResumeBuilderScreenState extends State<ResumeBuilderScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const CareerHeading('Build your accessible resume'),
+            const CareerHeading(
+              'Build your accessible resume',
+              icon: Icons.edit_note_rounded,
+            ),
             const FslSectionGuide(GuideSection.builder),
             const SizedBox(height: 8),
             Text(

@@ -90,7 +90,7 @@ Future<void> openSupport(
   );
   final button = find.text('Messages, interviews and accommodations');
   await t.scrollUntilVisible(
-    button,
+    button.hitTestable(),
     220,
     scrollable: find.byType(Scrollable).first,
   );
@@ -102,7 +102,12 @@ Future<void> tapVisible(WidgetTester t, Finder finder) async {
   await t.scrollUntilVisible(
     finder,
     220,
-    scrollable: find.byType(Scrollable).last,
+    scrollable: find
+        .descendant(
+          of: find.byType(CandidateSupportScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first,
   );
   await t.pumpAndSettle();
   await t.tap(finder);
@@ -122,7 +127,12 @@ void main() {
       await t.scrollUntilVisible(
         find.text('No messages yet.'),
         220,
-        scrollable: find.byType(Scrollable).last,
+        scrollable: find
+            .descendant(
+              of: find.byType(CandidateSupportScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       expect(find.text('No interview has been scheduled.'), findsOneWidget);
       expect(find.text('No messages yet.'), findsOneWidget);
@@ -157,7 +167,12 @@ void main() {
       await t.scrollUntilVisible(
         find.text('Bring your resume.'),
         220,
-        scrollable: find.byType(Scrollable).last,
+        scrollable: find
+            .descendant(
+              of: find.byType(CandidateSupportScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       expect(find.text('Bring your resume.'), findsOneWidget);
       expect(find.text('No interview has been scheduled.'), findsNothing);
@@ -166,8 +181,36 @@ void main() {
       repo.appointments.add(
         InterviewAppointment(time.toUtc(), 'Main office', 'scheduled'),
       );
-      await tapVisible(t, find.text('Retry interview schedule'));
-      expect(find.textContaining('2:30'), findsOneWidget);
+      await t.scrollUntilVisible(
+        find.text('Retry interview schedule').hitTestable(),
+        -180,
+        scrollable: find
+            .descendant(
+              of: find.byType(CandidateSupportScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await t.tap(find.text('Retry interview schedule'));
+      await t.pumpAndSettle();
+      final list = find
+          .descendant(
+            of: find.byType(CandidateSupportScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final position = t.state<ScrollableState>(list).position;
+      position.jumpTo(0);
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(
+        find.textContaining('Main office'),
+        120,
+        scrollable: list,
+      );
+      final context = t.element(find.byType(CandidateSupportScreen));
+      final expectedTime = MaterialLocalizations.of(context)
+          .formatTimeOfDay(TimeOfDay.fromDateTime(time));
+      expect(find.textContaining(expectedTime), findsOneWidget);
       expect(find.textContaining('Main office'), findsOneWidget);
       expect(
         repo.calls.where((c) => c == 'interviews/submitted-id'),
@@ -197,7 +240,12 @@ void main() {
       await t.scrollUntilVisible(
         message,
         220,
-        scrollable: find.byType(Scrollable).last,
+        scrollable: find
+            .descendant(
+              of: find.byType(CandidateSupportScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       await t.enterText(message, ' My test message ');
       await tapVisible(t, find.text('Send message'));

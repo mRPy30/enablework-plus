@@ -55,11 +55,10 @@ class _ResumeScanScreenState extends State<ResumeScanScreen> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
+        CareerHeading(
           'Selected resume: ${widget.resumeTitle}',
-          style: Theme.of(context).textTheme.titleMedium,
+          icon: Icons.description_outlined,
         ),
-        const SizedBox(height: 16),
         if (_scan == null)
           SectionCard(
             title: 'Get feedback on this PDF',

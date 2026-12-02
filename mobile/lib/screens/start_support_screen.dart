@@ -180,7 +180,17 @@ class _StartDisplayPromptState extends State<StartDisplayPrompt>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.tune_rounded, size: 54),
+                    CircleAvatar(
+                      radius: 28,
+                      backgroundColor: Theme.of(context)
+                          .colorScheme
+                          .primaryContainer,
+                      child: Icon(
+                        Icons.tune_rounded,
+                        size: 28,
+                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      ),
+                    ),
                     const SizedBox(height: 16),
                     Semantics(
                       header: true,
@@ -275,9 +285,9 @@ class _StartSupportScreenState extends State<StartSupportScreen>
     String? message;
     try {
       final words = await listenWithAssistant(context, {
-            'screenDelayElapsed': true,
-            'prompt': 'Say a support name or continue.',
-          });
+        'screenDelayElapsed': true,
+        'prompt': 'Say a support name or continue.',
+      });
       if (!mounted || words == null) return;
       final normalized = words
           .toLowerCase()
