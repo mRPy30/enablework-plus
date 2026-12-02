@@ -16,17 +16,6 @@ Technology: Flutter/Dart for Android and the approved Flutter Web admin; Supabas
 
 Project context: PHP 22,000 development fee, one developer and one tester, target November 25, 2026. Phase 0 requirements are the working source of truth as authorized by the owner; the final agreement/SOW was not available in this session.
 
-## Repository layout
-
-```text
-mobile/       Android Flutter app (enablework_plus)
-admin/        Separate Flutter Web app (enablework_admin)
-supabase/     Future migrations/functions; preparation notes only
-docs/         Setup, architecture and verification notes
-```
-
-Each app keeps screens, widgets, services, models, state and utilities separate under lib/. Empty directories are placeholders, not implemented features. Shared packages and a state management dependency are deferred until a concrete need exists.
-
 ## Development setup
 
 Install Flutter stable and Android Studio with the Android SDK, command-line tools, platform tools and an emulator (or enable USB debugging on a test phone). Install the Flutter/Dart VS Code extensions. Git and GitHub CLI are used for version control.
