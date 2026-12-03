@@ -30,7 +30,7 @@ for (const [name,authorized,role,expected] of [
       const sent=JSON.parse(init.body);
       assert.equal(sent.app_metadata.enablework_role,role);
       assert.equal(sent.app_metadata.company_id,role==='employer'?company:undefined);
-      assert.ok(sent.password.length>=32);
+      assert.ok(sent.password.length>=32 && Buffer.byteLength(sent.password)<=72);
       writes++;
       return Response.json({id:company});
     });

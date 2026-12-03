@@ -63,6 +63,50 @@ class FakeRepository implements AdminDataSource {
 }
 
 void main() {
+  testWidgets(
+    'employer creation confirms the company and next step until dismissed',
+    (t) async {
+      final repo = FakeRepository();
+      await repo.saveCompany(
+        name: 'Coffee Co',
+        city: 'Manila',
+        province: 'Metro Manila',
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AdminLivePanel(
+                repository: repo,
+                section: 'companies',
+                title: 'Companies',
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Create employer account'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextFormField).first, 'Company contact');
+      await t.enterText(
+        find.byType(TextFormField).last,
+        'contact@example.test',
+      );
+      await t.tap(find.text('Create account'));
+      await t.pumpAndSettle();
+      await t.pump(const Duration(seconds: 8));
+      expect(find.text('Employer account created'), findsOneWidget);
+      expect(
+        find.text('contact@example.test is linked to Coffee Co.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Forgot password'), findsOneWidget);
+      await t.tap(find.text('Done'));
+      await t.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    },
+  );
   testWidgets('unnamed suspended account can be reactivated and suspended', (
     t,
   ) async {

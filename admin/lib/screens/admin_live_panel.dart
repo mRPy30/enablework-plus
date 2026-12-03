@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
 
 import '../services/admin_repository.dart';
 import 'admin_ui.dart';
@@ -44,6 +45,22 @@ class _AdminLivePanelState extends State<AdminLivePanel> {
         content: Text(company == null ? 'Company added.' : 'Company updated.'),
       ),
     );
+  }
+
+  String _creationError(Object failure) {
+    if (failure is! FunctionException || failure.status == 0) {
+      return 'No confirmation received. Check your connection and existing accounts before retrying.';
+    }
+    final issue = switch (failure.status) {
+      401 => 'The service rejected your admin session. Sign in again.',
+      403 => 'An active system administrator account is required.',
+      404 => 'The account provisioning function could not be found.',
+      409 => 'The account request was rejected. Check whether this email is already registered before retrying.',
+      400 => 'Check the email, full name, and active company. If all are correct, check the provisioning function logs.',
+      429 => 'Too many requests. Please wait before trying again.',
+      _ => 'Check the provisioning function logs and existing accounts before retrying.',
+    };
+    return 'Account creation (HTTP ${failure.status}). $issue';
   }
 
   Future<void> _accountDialog({
@@ -152,13 +169,13 @@ class _AdminLivePanelState extends State<AdminLivePanel> {
                             );
                           }
                           if (ctx.mounted) Navigator.pop(ctx, message);
-                        } catch (_) {
+                        } catch (failure) {
                           if (ctx.mounted)
                             update(() {
                               saving = false;
                               error = edit
                                   ? 'Could not save changes. Check your connection and try again.'
-                                  : 'Could not confirm account creation. Check the email and existing accounts before retrying.';
+                                  : _creationError(failure);
                             });
                         }
                       },
@@ -177,6 +194,33 @@ class _AdminLivePanelState extends State<AdminLivePanel> {
     );
     if (!mounted || result == null) return;
     _refresh();
+    if (company != null && !edit) {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          scrollable: true,
+          icon: Icon(Icons.check_circle_outline, color: Theme.of(dialogContext).colorScheme.primary),
+          title: const Text('Employer account created'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SelectableText("${contact.trim()} is linked to ${company['company_name']}."),
+              const SizedBox(height: 16),
+              const Text('Ask the employer to open the Employer portal, enter this email, and choose Forgot password. Open the reset link from the inbox in the same browser, then set a password and sign in.'),
+            ],
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
   }
 

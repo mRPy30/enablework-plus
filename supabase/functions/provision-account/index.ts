@@ -33,12 +33,21 @@ Deno.serve(async (request) => {
     const created = await fetch(url + "/auth/v1/admin/users", {
       method: "POST",
       headers: { apikey: service, Authorization: "Bearer " + service, "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password: "Aa1!" + crypto.randomUUID() + crypto.randomUUID(),
+      body: JSON.stringify({ email, password: "Aa1!" + crypto.randomUUID(),
         email_confirm: false, user_metadata: { full_name: full_name.trim() },
         app_metadata: { enablework_role: role, ...(role === "employer" ? { company_id } : {}) } }),
     });
-    if (!created.ok) return reply(created.status === 422 ? 409 : 400,
-      "Account creation failed. Check whether the email already has an account and the company is active.");
+    if (!created.ok) {
+      const failure = await created.json().catch(() => ({}));
+      const code = failure?.error_code;
+      if (code === "email_exists" || code === "user_already_exists") {
+        return reply(409, "This email already has an account.");
+      }
+      console.error("Auth provisioning failed", created.status,
+        typeof code === "string" && /^[a-z_]{1,64}$/.test(code) ? code : "unknown");
+      if (created.status === 429) return reply(429, "Too many requests. Try again later.");
+      return reply(503, "Account provisioning failed. Check the Auth logs before retrying.");
+    }
     return reply(201, "Account created. Ask the recipient to use Forgot password on their sign-in page to set a password by email.");
   } catch {
     return reply(503, "Unable to complete the request. Check the account before retrying.");
