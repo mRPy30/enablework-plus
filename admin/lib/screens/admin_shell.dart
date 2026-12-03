@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/admin_theme.dart';
 import 'admin_ui.dart';
+import 'console_frame.dart';
 import '../widgets/admin_widgets.dart';
 import '../services/admin_repository.dart';
 import 'admin_live_panel.dart';
@@ -40,71 +41,12 @@ class _AdminShellState extends State<AdminShell> {
   };
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final compact = constraints.maxWidth < 900;
-      return Scaffold(
-        backgroundColor: AdminUi.bg,
-        appBar: compact
-            ? AppBar(
-                backgroundColor: Colors.white,
-                surfaceTintColor: Colors.transparent,
-                elevation: 0,
-                scrolledUnderElevation: 0,
-                foregroundColor: AdminUi.ink,
-                shape: const Border(
-                  bottom: BorderSide(color: AdminUi.border),
-                ),
-                title: Text(
-                  _title,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                actions: [
-                  IconButton(
-                    tooltip: 'Sign out',
-                    onPressed: widget.onSignOut,
-                    icon: const Icon(Icons.logout),
-                  ),
-                ],
-              )
-            : null,
-        drawer: compact
-            ? Drawer(
-                backgroundColor: Colors.white,
-                child: _navigation(compact: true),
-              )
-            : null,
-        body: Row(
-          children: [
-            if (!compact) SizedBox(width: 264, child: _navigation()),
-            Expanded(
-              child: Column(
-                children: [
-                  if (!compact) _topBar(),
-                  Expanded(
-                    child: SafeArea(
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.all(compact ? 16 : 28),
-                        child: Align(
-                          alignment: Alignment.topCenter,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1320),
-                            child: _content(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    },
+  Widget build(BuildContext context) => ConsoleFrame(
+    title: _title,
+    navigation: (compact) => _navigation(compact: compact),
+    topBar: _topBar(),
+    content: _content(),
+    onSignOut: widget.onSignOut,
   );
 
   Widget _topBar() => Container(

@@ -120,6 +120,7 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
         if (_request == null)
           SectionCard(
             title: 'Compare your profile with this job',
+            icon: Icons.work_outline,
             children: [
               const Text(
                 'When you start, AI compares this posting with your saved profile, including skills, work preferences and any accommodation notes you entered. You’ll see matching skills and requirements to check as you decide whether to apply.',
@@ -147,6 +148,7 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
               if (snapshot.hasError) {
                 return SectionCard(
                   title: 'Job matching unavailable',
+                  icon: Icons.cloud_off_outlined,
                   children: [
                     Text(jobMatchFailure(snapshot.error!).message),
                     TextButton(
@@ -162,6 +164,7 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
                   if (result.skillsOnly)
                     const SectionCard(
                       title: 'Skills comparison',
+                      icon: Icons.compare_arrows_rounded,
                       children: [
                         Text(
                           'The AI review is unavailable. This comparison uses the skills listed in your profile and the posting.',
@@ -170,6 +173,7 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
                     ),
                   SectionCard(
                     title: 'Listen to this review',
+                    icon: Icons.volume_up_outlined,
                     children: [
                       const Text(
                         'Your phone will read this result aloud. No microphone or recording is used.',

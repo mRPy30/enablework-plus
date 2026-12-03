@@ -116,6 +116,7 @@ class _ResumeBuilderScreenState extends State<ResumeBuilderScreen> {
             const SizedBox(height: 16),
             SectionCard(
               title: 'Identity and headline',
+              icon: Icons.badge_outlined,
               children: [
                 _field('full_name'),
                 _field(
@@ -126,10 +127,12 @@ class _ResumeBuilderScreenState extends State<ResumeBuilderScreen> {
             ),
             SectionCard(
               title: 'Professional summary',
+              icon: Icons.description_outlined,
               children: [_field('summary', lines: 4)],
             ),
             SectionCard(
               title: 'Education and experience',
+              icon: Icons.school_outlined,
               children: [
                 _field('education_summary', lines: 4),
                 _field('experience_summary', lines: 4),
@@ -137,6 +140,7 @@ class _ResumeBuilderScreenState extends State<ResumeBuilderScreen> {
             ),
             SectionCard(
               title: 'Skills and access needs',
+              icon: Icons.tune_rounded,
               children: [
                 _field(
                   'skills',

@@ -153,8 +153,18 @@ class DashboardScreen extends StatelessWidget {
         ),
         DecoratedBox(
           decoration: BoxDecoration(
-            color: colors.primary,
-            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              begin: AlignmentDirectional.topStart,
+              end: AlignmentDirectional.bottomEnd,
+              colors: [
+                colors.primary,
+                Color.alphaBlend(
+                  colors.onPrimary.withValues(alpha: .15),
+                  colors.primary,
+                ),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(20),
           ),
           child: Padding(
             padding: const EdgeInsets.all(12),

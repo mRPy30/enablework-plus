@@ -311,7 +311,21 @@ class _VoicePanelState extends State<_VoicePanel>
                 if (words.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
-                    child: Text(words, style: theme.textTheme.titleMedium),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(
+                          words,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colors.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 const SizedBox(height: 16),
                 Wrap(

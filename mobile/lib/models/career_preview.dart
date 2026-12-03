@@ -9,6 +9,7 @@ class JobListing {
     this.employment,
     this.description,
     this.accessibility, {
+    this.companyLogoUrl,
     this.qualifications = '',
     this.requiredSkills = const [],
     this.acceptingApplications = true,
@@ -16,6 +17,7 @@ class JobListing {
   });
   final String id, title, company, city, arrangement, employment, description;
   final List<String> accessibility;
+  final String? companyLogoUrl;
   final String qualifications;
   final List<String> requiredSkills;
   final bool acceptingApplications;
@@ -38,15 +40,18 @@ class CompanyListing {
   const CompanyListing({
     required this.id,
     required this.name,
+    this.logoUrl,
     this.location = '',
     this.description = '',
   });
 
   final String id, name, location, description;
+  final String? logoUrl;
 
   factory CompanyListing.fromJson(Map<String, dynamic> row) => CompanyListing(
     id: row['id'] as String,
     name: (row['company_name'] as String).trim(),
+    logoUrl: row['logo_url'] as String?,
     location: [row['city'], row['province']]
         .whereType<String>()
         .map((s) => s.trim())

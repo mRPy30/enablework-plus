@@ -530,6 +530,7 @@ class _AccessibilityScreenState extends State<AccessibilityScreen>
   ];
   Widget _review() => SectionCard(
     title: 'Review and confirm',
+    icon: Icons.fact_check_outlined,
     children: [
       const Text(
         'Accessibility needs',

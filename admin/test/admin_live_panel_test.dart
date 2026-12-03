@@ -75,10 +75,12 @@ void main() {
     await t.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: AdminLivePanel(
-            repository: repo,
-            section: 'seekers',
-            title: 'PWD job seekers',
+          body: SingleChildScrollView(
+            child: AdminLivePanel(
+              repository: repo,
+              section: 'seekers',
+              title: 'PWD job seekers',
+            ),
           ),
         ),
       ),

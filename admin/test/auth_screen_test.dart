@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:enablework_admin/screens/auth_screen.dart';
+import 'package:enablework_admin/screens/employer_shell.dart';
 import 'package:enablework_admin/services/auth_service.dart';
 import 'package:enablework_admin/models/account_profile.dart';
 import 'package:enablework_admin/models/console_portal.dart';
@@ -49,6 +50,38 @@ class _ConsoleSession extends SignedOutAuthService {
 }
 
 void main() {
+  testWidgets(
+    'employer navigation exposes only recruitment sections at both widths',
+    (t) async {
+      for (final width in [1280.0, 390.0]) {
+        await t.binding.setSurfaceSize(Size(width, 800));
+        addTearDown(() => t.binding.setSurfaceSize(null));
+        await t.pumpWidget(
+          MaterialApp(
+            home: EmployerShell(
+              client: _UnavailableClient(),
+              onSignOut: () async {},
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        if (width < 900) {
+          await t.tap(find.byTooltip('Open navigation menu'));
+          await t.pumpAndSettle();
+        }
+        expect(find.text('PWD Job Seekers'), findsNothing);
+        expect(find.text('Overview'), findsWidgets);
+        await t.tap(find.text('Invitations').last);
+        await t.pumpAndSettle();
+        expect(find.text('Invitations'), findsWidgets);
+        expect(
+          find.text('Could not load recruitment records. Retry'),
+          findsOneWidget,
+        );
+        await t.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
   for (final portal in ConsolePortal.values) {
     testWidgets('verified ${portal.name} reaches its own portal', (
       tester,

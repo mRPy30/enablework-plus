@@ -86,6 +86,7 @@ class _ResumeScanScreenState extends State<ResumeScanScreen> {
               if (snapshot.hasError) {
                 return SectionCard(
                   title: 'Scan unavailable',
+                  icon: Icons.cloud_off_outlined,
                   children: [
                     Semantics(
                       liveRegion: true,

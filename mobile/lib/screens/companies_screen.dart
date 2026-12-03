@@ -1,5 +1,9 @@
 import '../widgets/voice_panel.dart';
+
 import 'package:flutter/material.dart';
+
+import '../widgets/company_avatar.dart';
+
 import 'package:flutter/services.dart';
 
 import '../models/career_preview.dart';
@@ -44,8 +48,8 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
     setState(() => _listening = true);
     try {
       final words = await listenWithAssistant(context, {
-            'prompt': 'Say a company name or location.',
-          });
+        'prompt': 'Say a company name or location.',
+      });
       if (!mounted || words == null) return;
       final query = words.trim();
       if (query.isEmpty) {
@@ -229,19 +233,7 @@ class _CompanyCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Icon(
-                  Icons.apartment_rounded,
-                  color: colors.onPrimaryContainer,
-                ),
-              ),
-            ),
+            CompanyAvatar(logoUrl: company.logoUrl),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

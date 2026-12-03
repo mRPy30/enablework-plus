@@ -2,6 +2,60 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
+enum BadgeTone { neutral, highlighted, attention }
+
+class WorkspaceBadge extends StatelessWidget {
+  const WorkspaceBadge(
+    this.label, {
+    required this.icon,
+    this.tone = BadgeTone.neutral,
+    super.key,
+  });
+  final String label;
+  final IconData icon;
+  final BadgeTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final (fill, ink) = switch (tone) {
+      BadgeTone.highlighted => (
+        colors.primaryContainer,
+        colors.onPrimaryContainer,
+      ),
+      BadgeTone.attention => (
+        colors.tertiaryContainer,
+        colors.onTertiaryContainer,
+      ),
+      BadgeTone.neutral => (colors.surfaceContainerLow, colors.onSurface),
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        border: Border.all(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(child: Icon(icon, color: ink, size: 16)),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(color: ink),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class BusyIndicator extends StatelessWidget {
   const BusyIndicator({required this.label, super.key});
   final String label;
@@ -46,7 +100,7 @@ class SectionCard extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 16),
     shape: borderless
         ? RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.card),
+            borderRadius: BorderRadius.circular(AppRadii.panel),
             side: BorderSide.none,
           )
         : null,
@@ -72,7 +126,9 @@ class SectionCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
+          const Divider(height: 1),
+          const SizedBox(height: 12),
           for (var i = 0; i < children.length; i++) ...[
             if (i > 0 &&
                 itemSpacing > 0 &&
@@ -119,6 +175,7 @@ class WorkspaceError extends StatelessWidget {
   final VoidCallback onDismiss;
   @override
   Widget build(BuildContext context) => Material(
+    borderRadius: BorderRadius.circular(AppRadii.control),
     color: Theme.of(context).colorScheme.errorContainer,
     child: Padding(
       padding: const EdgeInsets.all(12),
@@ -148,13 +205,19 @@ class WorkspaceError extends StatelessWidget {
 }
 
 class CareerHeading extends StatelessWidget {
-  const CareerHeading(this.title, {this.icon, super.key});
+  const CareerHeading(this.title, {this.icon, this.leading, super.key})
+    : assert(icon == null || leading == null);
+  final Widget? leading;
   final String title;
   final IconData? icon;
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: 18),
-    padding: const EdgeInsets.symmetric(vertical: 6),
+    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.primaryContainer,
+      borderRadius: BorderRadius.circular(AppRadii.panel),
+    ),
     child: Row(
       children: [
         Container(
@@ -166,8 +229,9 @@ class CareerHeading extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
+        if (leading != null) ...[leading!, const SizedBox(width: 8)],
         if (icon != null) ...[
-          Icon(icon, color: Theme.of(context).colorScheme.primary),
+          Icon(icon, color: Theme.of(context).colorScheme.onPrimaryContainer),
           const SizedBox(width: 8),
         ],
         Expanded(
@@ -175,8 +239,9 @@ class CareerHeading extends StatelessWidget {
             header: true,
             child: Text(
               title,
-              style: Theme.of(context).textTheme.headlineMedium
-                  ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onPrimaryContainer,
+              ),
             ),
           ),
         ),

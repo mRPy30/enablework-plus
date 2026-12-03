@@ -241,10 +241,18 @@ class _ResumesScreenState extends State<ResumesScreen> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            Chip(label: Text(r.statusLabel)),
-            if (r.isCurrent) const Chip(label: Text('Current resume')),
+            WorkspaceBadge(r.statusLabel, icon: Icons.picture_as_pdf_outlined),
+            if (r.isCurrent)
+              const WorkspaceBadge(
+                'Current resume',
+                icon: Icons.check_circle_outline,
+                tone: BadgeTone.highlighted,
+              ),
             if (r.isSubmitted)
-              const Chip(label: Text('Used in an application')),
+              const WorkspaceBadge(
+                'Used in an application',
+                icon: Icons.assignment_outlined,
+              ),
           ],
         ),
         if (r.sizeBytes != null)

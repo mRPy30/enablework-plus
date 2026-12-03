@@ -82,6 +82,7 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
             if (snapshot.hasError) {
               return SectionCard(
                 title: 'Applications could not be loaded',
+                icon: Icons.cloud_off_outlined,
                 children: [
                   TextButton(
                     onPressed: () => setState(() {
@@ -96,6 +97,7 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
             if (rows.isEmpty) {
               return SectionCard(
                 title: 'No applications yet',
+                icon: Icons.assignment_outlined,
                 children: [
                   const CompanionMessage(
                     message:
@@ -158,7 +160,6 @@ class ApplicationStatus extends StatelessWidget {
   final String status;
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final isPositive = status == 'accepted' || status == 'hired';
     final isAttention =
         status == 'review' ||
@@ -166,32 +167,18 @@ class ApplicationStatus extends StatelessWidget {
         status == 'shortlisted';
     return Align(
       alignment: Alignment.centerLeft,
-      child: Chip(
-        avatar: Icon(
-          isPositive
-              ? Icons.check_circle_outline
-              : isAttention
-              ? Icons.schedule_outlined
-              : Icons.assignment_outlined,
-          size: 18,
-        ),
-        backgroundColor: isPositive
-            ? colors.primaryContainer
+      child: WorkspaceBadge(
+        applicationStatusLabels[status] ?? 'Status unavailable',
+        icon: isPositive
+            ? Icons.check_circle_outline
             : isAttention
-            ? colors.tertiaryContainer
-            : colors.surfaceContainerHighest,
-        side: BorderSide.none,
-        label: Text(
-          applicationStatusLabels[status] ?? 'Status unavailable',
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            color: isPositive
-                ? colors.onPrimaryContainer
-                : isAttention
-                ? colors.onTertiaryContainer
-                : colors.onSurface,
-          ),
-        ),
+            ? Icons.schedule_outlined
+            : Icons.assignment_outlined,
+        tone: isPositive
+            ? BadgeTone.highlighted
+            : isAttention
+            ? BadgeTone.attention
+            : BadgeTone.neutral,
       ),
     );
   }
@@ -223,6 +210,7 @@ class ApplicationDetails extends StatelessWidget {
       ),
       SectionCard(
         title: 'Submitted resume',
+        icon: Icons.picture_as_pdf_outlined,
         children: [Text(application.resumeTitle)],
       ),
       if (support != null && application.id != null)

@@ -21,6 +21,12 @@ abstract final class AppSpacing {
   static const control = 48.0;
 }
 
+abstract final class AppRadii {
+  static const control = 16.0;
+  static const panel = 20.0;
+  static const sheet = 28.0;
+}
+
 abstract final class AppTypography {
   static const display = TextStyle(
     fontFamily: 'Roboto',
@@ -103,15 +109,22 @@ abstract final class AppTheme {
       dividerTheme: DividerThemeData(color: scheme.outlineVariant),
       dialogTheme: DialogThemeData(
         backgroundColor: scheme.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.sheet),
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: scheme.surface,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadii.sheet),
+          ),
         ),
       ),
       listTileTheme: ListTileThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
         iconColor: scheme.primary,
         textColor: scheme.onSurface,
       ),
@@ -125,6 +138,21 @@ abstract final class AppTheme {
           if (states.contains(WidgetState.selected)) return BorderSide.none;
           return BorderSide(color: scheme.outlineVariant);
         }),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        elevation: highContrast ? 0 : 2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: scheme.inverseSurface,
+        contentTextStyle: TextStyle(color: scheme.onInverseSurface),
+        actionTextColor: scheme.inversePrimary,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
       ),
       checkboxTheme: CheckboxThemeData(
         side: WidgetStateBorderSide.resolveWith((states) {
@@ -166,19 +194,19 @@ abstract final class AppTheme {
           vertical: 15,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadii.control),
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadii.control),
           borderSide: BorderSide(color: scheme.outline),
         ),
         disabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadii.control),
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadii.control),
           borderSide: BorderSide(color: scheme.primary, width: 2),
         ),
       ),
@@ -199,11 +227,11 @@ abstract final class AppTheme {
       cardTheme: CardThemeData(
         color: scheme.surface,
         surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        shadowColor: scheme.shadow.withValues(alpha: .14),
+        elevation: highContrast ? 0 : 1,
+        shadowColor: scheme.shadow.withValues(alpha: .18),
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.card),
+          borderRadius: BorderRadius.circular(AppRadii.panel),
           side: BorderSide(color: scheme.outlineVariant),
         ),
       ),
@@ -212,7 +240,7 @@ abstract final class AppTheme {
           minimumSize: const Size(0, AppSpacing.control),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadii.control),
           ),
           backgroundColor: scheme.primary,
           foregroundColor: scheme.onPrimary,
@@ -224,7 +252,7 @@ abstract final class AppTheme {
           minimumSize: const Size(0, AppSpacing.control),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadii.control),
           ),
           side: BorderSide(color: scheme.outlineVariant),
           elevation: 0,

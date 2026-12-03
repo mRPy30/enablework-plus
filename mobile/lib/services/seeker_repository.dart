@@ -106,11 +106,29 @@ class SupabaseSeekerRepository
   Future<void> markNotificationRead(String notificationId) =>
       _notifications.markNotificationRead(notificationId);
 
-  static const _jobFields =
+  // Older deployments do not expose a logo column. Keep their original
+  // projections and filters, including those for historical applications.
+  bool _requestLogo = true;
+
+  Future<T> _withCompanyLogo<T>(Future<T> Function() read) async {
+    final attemptedLogo = _requestLogo;
+    try {
+      return await read();
+    } on PostgrestException catch (error) {
+      final missingLogo = (error.code == '42703' || error.code == 'PGRST204') &&
+          error.message.contains('logo_url');
+      if (!attemptedLogo || (!missingLogo && error.code != '42501')) rethrow;
+      _requestLogo = false;
+      return read();
+    }
+  }
+
+  String get _logoField => _requestLogo ? ',logo_url' : '';
+  String get _jobFields =>
       'id,title,description,qualifications,required_skills,'
       'city,province,work_arrangement,employment_type,accessibility_details,'
-      'status,application_deadline,employers!inner(company_name,is_active)';
-  static const _applicationFields =
+      'status,application_deadline,employers!inner(company_name,is_active$_logoField)';
+  String get _applicationFields =>
       'id,job_seeker_id,resume_id,status,submitted_at,'
       'jobs($_jobFields),resumes(title)';
 
@@ -134,6 +152,7 @@ class SupabaseSeekerRepository
       accessibility == null || accessibility.isEmpty
           ? const []
           : [accessibility],
+      companyLogoUrl: employer['logo_url'] as String?,
       qualifications: row['qualifications'] as String,
       requiredSkills: List<String>.from(row['required_skills'] as List),
       acceptingApplications:
@@ -163,10 +182,10 @@ class SupabaseSeekerRepository
     final companies = <CompanyListing>[];
     for (var offset = 0; ; offset += 100) {
       await _guard();
-      final rows = await _client.from('employers')
-          .select('id,company_name,city,province,description')
+      final rows = await _withCompanyLogo(() => _client.from('employers')
+          .select('id,company_name,city,province,description$_logoField')
           .eq('is_active', true)
-          .order('company_name').order('id').range(offset, offset + 99);
+          .order('company_name').order('id').range(offset, offset + 99));
       companies.addAll(rows.map(CompanyListing.fromJson));
       if (rows.length < 100) return companies;
     }
@@ -184,17 +203,19 @@ class SupabaseSeekerRepository
     final now = DateTime.now().toUtc().toIso8601String();
     for (var offset = 0; ; offset += 100) {
       await _guard();
-      var query = _client
-          .from('jobs')
-          .select(_jobFields)
-          .eq('status', 'published')
-          .eq('employers.is_active', true)
-          .or('application_deadline.is.null,application_deadline.gt.$now');
-      if (companyId != null) query = query.eq('employer_id', companyId);
-      final rows = await query
-          .order('published_at', ascending: false)
-          .order('id')
-          .range(offset, offset + 99);
+      final rows = await _withCompanyLogo(() async {
+        var query = _client
+            .from('jobs')
+            .select(_jobFields)
+            .eq('status', 'published')
+            .eq('employers.is_active', true)
+            .or('application_deadline.is.null,application_deadline.gt.$now');
+        if (companyId != null) query = query.eq('employer_id', companyId);
+        return query
+            .order('published_at', ascending: false)
+            .order('id')
+            .range(offset, offset + 99);
+      });
       result.addAll(rows.map(_job).where((job) => job.acceptingApplications));
       if (rows.length < 100) return result;
     }
@@ -203,11 +224,11 @@ class SupabaseSeekerRepository
   @override
   Future<JobListing> loadJob(String id) => _run(() async {
     // No discovery filters: RLS deliberately permits an applicant's historical job.
-    final row = await _client
+    final row = await _withCompanyLogo(() => _client
         .from('jobs')
         .select(_jobFields)
         .eq('id', id)
-        .maybeSingle();
+        .maybeSingle());
     if (row == null) {
       throw const WorkspaceFailure(
         'This job is no longer available. Refresh the job list.',
@@ -221,13 +242,13 @@ class SupabaseSeekerRepository
     final result = <SeekerApplication>[];
     for (var offset = 0; ; offset += 100) {
       await _guard();
-      final rows = await _client
+      final rows = await _withCompanyLogo(() => _client
           .from('applications')
           .select(_applicationFields)
           .eq('job_seeker_id', userId)
           .order('submitted_at', ascending: false)
           .order('id')
-          .range(offset, offset + 99);
+          .range(offset, offset + 99));
       result.addAll(rows.map(_application));
       if (rows.length < 100) return result;
     }
@@ -235,12 +256,12 @@ class SupabaseSeekerRepository
 
   @override
   Future<SeekerApplication?> findApplication(String jobId) => _run(() async {
-    final row = await _client
+    final row = await _withCompanyLogo(() => _client
         .from('applications')
         .select(_applicationFields)
         .eq('job_seeker_id', userId)
         .eq('job_id', jobId)
-        .maybeSingle();
+        .maybeSingle());
     return row == null ? null : _application(row);
   });
 

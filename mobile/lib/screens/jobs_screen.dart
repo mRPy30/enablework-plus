@@ -10,6 +10,9 @@ import 'fsl_section_guide.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../widgets/company_avatar.dart';
+
 import 'package:flutter/services.dart';
 
 import '../models/career_preview.dart';
@@ -246,7 +249,10 @@ class _JobsScreenState extends State<JobsScreen> {
       ];
     }
     return [
-      CareerHeading(company.name, icon: Icons.apartment_rounded),
+      CareerHeading(
+        company.name,
+        leading: CompanyAvatar(logoUrl: company.logoUrl),
+      ),
       if (company.location.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -503,7 +509,18 @@ class JobDetails extends StatelessWidget {
           ].where((s) => s.trim().isNotEmpty).join('. '),
         ),
       const FslSectionGuide(GuideSection.job),
-      Text(job.company, style: Theme.of(context).textTheme.titleLarge),
+      Row(
+        children: [
+          CompanyAvatar(logoUrl: job.companyLogoUrl),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              job.company,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+        ],
+      ),
       const SizedBox(height: 10),
       _JobFacts(job),
       const SizedBox(height: 24),
